@@ -36,6 +36,7 @@ pub enum Handler {
     RiverCross(RiverCrossPuzzle),
     DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
+    TraceButton(TraceButtonPuzzle),
     RiverCross2(RiverCross2Puzzle),
     PlaceTarget(Vec<PlaceTargetMarker>),
 }
@@ -59,6 +60,7 @@ pub enum HandlerKind {
     PlaceTarget,
     SlidePuzzle,
     RiverCross2,
+    TraceButton,
     SlidePuzzle2,
     MatchTutorial,
 }
@@ -84,6 +86,7 @@ impl FromStr for HandlerKind {
             "River Cross" => Ok(Self::RiverCross),
             "Place Target" => Ok(Self::PlaceTarget),
             "Slide Puzzle" => Ok(Self::SlidePuzzle),
+            "Trace Button" => Ok(Self::TraceButton),
             "River Cross 2" => Ok(Self::RiverCross2),
             "Slide Puzzle 2" => Ok(Self::SlidePuzzle2),
             "Match Tutorial" => Ok(Self::MatchTutorial),
@@ -246,6 +249,20 @@ pub struct TracePuzzle {
     pub inside_points: Vec<(u32, u32)>,
     pub outside_points: Vec<(u32, u32)>,
     pub ink_color: Option<(u32, u32, u32)>,
+}
+
+#[derive(Debug)]
+pub struct TraceButtonPuzzle {
+    pub ink_color: Option<(u32, u32, u32)>,
+    pub candidates: Vec<TraceButtonCandidate>,
+    pub bounds_corners: Option<[(u32, u32); 2]>,
+}
+
+#[derive(Debug)]
+pub struct TraceButtonCandidate {
+    pub is_correct: bool,
+    pub center: (u32, u32),
+    pub size_parameter: f32,
 }
 
 #[derive(Debug)]
@@ -425,6 +442,7 @@ impl Puzzle {
             Some(HandlerKind::RiverCross) => Handler::RiverCross(parse_river_cross(commands)),
             Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
             Some(HandlerKind::PlaceTarget) => Handler::PlaceTarget(parse_place_target(commands)),
+            Some(HandlerKind::TraceButton) => Handler::TraceButton(parse_trace_button(commands)),
             Some(HandlerKind::SlidePuzzle) => Handler::SlidePuzzle(parse_slide_puzzle(commands)?),
             Some(HandlerKind::RiverCross2) => Handler::RiverCross2(parse_river_cross_2(commands)),
             Some(HandlerKind::SlidePuzzle2) => Handler::SlidePuzzle2(parse_slide_puzzle(commands)?),
@@ -696,6 +714,25 @@ fn parse_trace(commands: Vec<Opcode>) -> io::Result<TracePuzzle> {
         inside_points,
         outside_points,
     })
+}
+
+fn parse_trace_button(commands: Vec<Opcode>) -> TraceButtonPuzzle {
+    let mut trace = TraceButtonPuzzle {
+        ink_color: None,
+        bounds_corners: None,
+        candidates: Vec::new(),
+    };
+
+    for opcode in commands {
+        match opcode {
+            Opcode::InkColor(color) => trace.ink_color = Some(color),
+            Opcode::TraceBounds(corners) => trace.bounds_corners = Some(corners),
+            Opcode::TraceButtonCandidate(candidate) => trace.candidates.push(candidate),
+            _ => {}
+        }
+    }
+
+    trace
 }
 
 fn parse_queen(commands: Vec<Opcode>) -> io::Result<QueenPuzzle> {

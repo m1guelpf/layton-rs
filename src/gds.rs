@@ -4,7 +4,7 @@ use crate::puzzle::{
     AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, DrawCharacterMode,
     DrawFieldPosition, HandlerKind, MatchPlacement, MatchTarget, MatchTolerance, OddWeightRule,
     Pitcher, PlaceTargetMarker, PuzzleArt, QueenRule, SlideGoal, SlideTile, SlideTileKind,
-    TilePiece, TileRotationRegion,
+    TilePiece, TileRotationRegion, TraceButtonCandidate,
 };
 
 pub struct GdsReader {
@@ -185,6 +185,8 @@ pub enum Opcode {
     TargetMatch(MatchTarget),
     InkColor((u32, u32, u32)),
     TraceFillSeed((u32, u32)),
+    TraceBounds([(u32, u32); 2]),
+    TraceButtonCandidate(TraceButtonCandidate),
     TileTargetSlot((u32, u32)),
     TileAnswerLayoutCount(u32),
     AnswerButton(AnswerButton),
@@ -291,6 +293,24 @@ impl Opcode {
             64 => parse!([Value::Int(x), Value::Int(y)] => Self::TraceInsidePoint((x, y))),
             50 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverWolfPosition((x, y))),
             65 => parse!([Value::Int(x), Value::Int(y)] => Self::TraceOutsidePoint((x, y))),
+            208 => parse!(
+                [Value::Int(left), Value::Int(top), Value::Int(right), Value::Int(bottom)] =>
+                    Self::TraceBounds([(left, top), (right, bottom)])
+            ),
+            212 => parse!(
+                [Value::Int(x), Value::Int(y), Value::Float(size_parameter), flag] => {
+                    let is_correct = match flag {
+                        Value::String(text) => text.eq_ignore_ascii_case("true"),
+                        Value::Int(value) => value != 0,
+                        Value::Float(_) => false,
+                    };
+                    Self::TraceButtonCandidate(TraceButtonCandidate {
+                        center: (x, y),
+                        size_parameter,
+                        is_correct,
+                    })
+                }
+            ),
             49 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverChickPosition((x, y))),
             139 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverSheepPosition((x, y))),
             242 => parse!([Value::Float(tolerance)] => Self::DragDistanceTolerance(tolerance)),
