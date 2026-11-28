@@ -1,0 +1,15 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug Rust unit test",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["test", "--", "--nocapture"]
+            },
+            "cwd": "${workspaceFolder}",
+            "terminal": "integrated"
+        }
+    ]
+}
