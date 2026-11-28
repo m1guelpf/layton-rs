@@ -8,7 +8,7 @@ pub use crate::puzzle::Puzzle;
 
 #[cfg(test)]
 mod tests {
-    use crate::puzzle::Handler;
+    use crate::puzzle::{Handler, OddWeightRule};
 
     use super::*;
     use rstest::rstest;
@@ -56,6 +56,12 @@ mod tests {
     fn properly_parses_river_cross_2(#[case] puzzle: u32) {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
         assert!(matches!(puzzle.handler, Handler::RiverCross2(_)));
+    }
+
+    #[rstest]
+    fn properly_parses_scale_puzzles(#[values(11, 29)] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::Scale(_)));
     }
 
     #[rstest]

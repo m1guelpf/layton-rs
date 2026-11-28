@@ -2,8 +2,8 @@ use std::{fs, io, path::Path};
 
 use crate::puzzle::{
     AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, DrawCharacterMode,
-    DrawFieldPosition, HandlerKind, MatchPlacement, MatchTarget, MatchTolerance, Pitcher,
-    PlaceTargetMarker, PuzzleArt, QueenRule,
+    DrawFieldPosition, HandlerKind, MatchPlacement, MatchTarget, MatchTolerance, OddWeightRule,
+    Pitcher, PlaceTargetMarker, PuzzleArt, QueenRule,
 };
 
 pub struct GdsReader {
@@ -170,6 +170,7 @@ pub enum Opcode {
     QueenRule(QueenRule),
     CoordinateScale(u32),
     AllowDiagonalSegments,
+    ScaleWeightCount(u32),
     FixedQueen((u32, u32)),
     CutBoardParameter(u32),
     CutSnapPoint((u32, u32)),
@@ -189,6 +190,7 @@ pub enum Opcode {
     RiverCaptainPosition((u32, u32)),
     RiverCabbagePosition((u32, u32)),
     CutAnswerSegment([(u32, u32); 2]),
+    ScaleOddWeightRule(OddWeightRule),
     CorrectAnswerArt(CorrectAnswerArt),
     PlaceTargetMarker(PlaceTargetMarker),
     GridOrigin {
@@ -257,8 +259,12 @@ impl Opcode {
             246 => parse!([] => Self::UseLiveBoardForQuestionIntro),
             170 => parse!([Value::Int(mode)] => Self::CutRuleMode(mode)),
             60 => parse!([Value::Int(count)] => Self::QueensToPlace(count)),
+            45 => parse!([Value::Int(count)] => Self::ScaleWeightCount(count)),
             165 => parse!([Value::Int(scale)] => Self::CoordinateScale(scale)),
+            46 => parse!([] => Self::ScaleOddWeightRule(OddWeightRule::Lighter)),
+            47 => parse!([] => Self::ScaleOddWeightRule(OddWeightRule::Heavier)),
             192 => parse!([Value::Int(value)] => Self::CutBoardParameter(value)),
+            48 => parse!([] => Self::ScaleOddWeightRule(OddWeightRule::LighterOrHeavier)),
             50 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverWolfPosition((x, y))),
             49 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverChickPosition((x, y))),
             139 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverSheepPosition((x, y))),

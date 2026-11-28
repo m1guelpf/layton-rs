@@ -25,6 +25,7 @@ pub enum Handler {
     Coin(CoinPuzzle),
     Drag(DragPuzzle),
     Match(MatchPuzzle),
+    Scale(ScalePuzzle),
     Queen(QueenPuzzle),
     Connect(ConnectPuzzle),
     OnOff(Vec<OnOffSwitch>),
@@ -43,6 +44,7 @@ pub enum HandlerKind {
     Drag,
     Match,
     Queen,
+    Scale,
     OnOff,
     Connect,
     FreeButton,
@@ -62,6 +64,7 @@ impl FromStr for HandlerKind {
             "Coin" => Ok(Self::Coin),
             "Match" => Ok(Self::Match),
             "Queen" => Ok(Self::Queen),
+            "Scale" => Ok(Self::Scale),
             "On Off" => Ok(Self::OnOff),
             "Cut Puzzle" => Ok(Self::Cut),
             "Connect" => Ok(Self::Connect),
@@ -140,6 +143,20 @@ pub struct RiverCross2Puzzle {
     pub sheep_positions: Vec<(u32, u32)>,
     pub captain_positions: Vec<(u32, u32)>,
     pub cabbage_positions: Vec<(u32, u32)>,
+}
+
+#[derive(Debug)]
+pub struct ScalePuzzle {
+    pub weight_count: u32,
+    pub weighing_limit: Option<u32>,
+    pub odd_weight_rule: OddWeightRule,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OddWeightRule {
+    Lighter,
+    Heavier,
+    LighterOrHeavier,
 }
 
 #[derive(Debug)]
@@ -311,6 +328,7 @@ impl Puzzle {
             Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
             Some(HandlerKind::Match) => Handler::Match(parse_match(commands)?),
             Some(HandlerKind::Queen) => Handler::Queen(parse_queen(commands)?),
+            Some(HandlerKind::Scale) => Handler::Scale(parse_scale(commands)?),
             Some(HandlerKind::OnOff) => Handler::OnOff(parse_on_off(commands)),
             Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
             Some(HandlerKind::RiverCross) => Handler::RiverCross(parse_river_cross(commands)),
@@ -402,6 +420,34 @@ fn parse_river_cross_2(commands: Vec<Opcode>) -> RiverCross2Puzzle {
     }
 
     river
+}
+
+fn parse_scale(commands: Vec<Opcode>) -> io::Result<ScalePuzzle> {
+    let mut weight_count = None;
+    let mut weighing_limit = None;
+    let mut odd_weight_rule = None;
+
+    for opcode in commands {
+        match opcode {
+            Opcode::MoveLimit(limit) => weighing_limit = Some(limit),
+            Opcode::ScaleWeightCount(count) => weight_count = Some(count),
+            Opcode::ScaleOddWeightRule(rule) => odd_weight_rule = Some(rule),
+            _ => {}
+        }
+    }
+
+    let (Some(weight_count), Some(odd_weight_rule)) = (weight_count, odd_weight_rule) else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "A Scale puzzle requires a weight count and an odd weight rule",
+        ));
+    };
+
+    Ok(ScalePuzzle {
+        weight_count,
+        weighing_limit,
+        odd_weight_rule,
+    })
 }
 
 fn parse_queen(commands: Vec<Opcode>) -> io::Result<QueenPuzzle> {
