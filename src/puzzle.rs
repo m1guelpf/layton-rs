@@ -22,6 +22,7 @@ pub enum Handler {
     Cup(CupPuzzle),
     Cut(CutPuzzle),
     Coin(CoinPuzzle),
+    Drag(DragPuzzle),
     Connect(ConnectPuzzle),
     FreeButton(Vec<AnswerButton>),
 }
@@ -31,6 +32,7 @@ pub enum HandlerKind {
     Cut,
     Cup,
     Coin,
+    Drag,
     Connect,
     FreeButton,
 }
@@ -42,8 +44,9 @@ impl FromStr for HandlerKind {
         match value {
             "Cup" => Ok(Self::Cup),
             "Coin" => Ok(Self::Coin),
-            "Connect" => Ok(Self::Connect),
             "Cut Puzzle" => Ok(Self::Cut),
+            "Connect" => Ok(Self::Connect),
+            "Drag Puzzle" => Ok(Self::Drag),
             "Free Button" => Ok(Self::FreeButton),
             _ => Err(()),
         }
@@ -122,6 +125,21 @@ pub struct CutMask {
 }
 
 #[derive(Debug)]
+pub struct DragPuzzle {
+    pub pieces: Vec<DragPiece>,
+    pub answer_points: Vec<(u32, u32)>,
+    pub distance_tolerance: Option<f32>,
+    pub ink_color: Option<(u32, u32, u32)>,
+}
+
+#[derive(Debug)]
+pub struct DragPiece {
+    pub sprite: String,
+    pub start: (u32, u32),
+    pub animation: String,
+}
+
+#[derive(Debug)]
 pub struct Pitcher {
     pub variant: u32,
     pub sprite: String,
@@ -166,6 +184,7 @@ impl Puzzle {
             Some(HandlerKind::Cup) => Handler::Cup(parse_cup(commands)?),
             Some(HandlerKind::Cut) => Handler::Cut(parse_cut(commands)?),
             Some(HandlerKind::Coin) => Handler::Coin(parse_coin(commands)?),
+            Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
             Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
             Some(HandlerKind::FreeButton) => Handler::FreeButton(parse_free_button(commands)),
             None => {
@@ -374,4 +393,32 @@ fn parse_cut(commands: Vec<Opcode>) -> io::Result<CutPuzzle> {
     }
 
     Ok(cut)
+}
+
+fn parse_drag(commands: Vec<Opcode>) -> io::Result<DragPuzzle> {
+    let mut drag = DragPuzzle {
+        ink_color: None,
+        pieces: Vec::new(),
+        distance_tolerance: None,
+        answer_points: Vec::new(),
+    };
+
+    for opcode in commands {
+        match opcode {
+            Opcode::DragPiece(piece) => drag.pieces.push(piece),
+            Opcode::InkColor(color) => drag.ink_color = Some(color),
+            Opcode::DragAnswerPoint(point) => drag.answer_points.push(point),
+            Opcode::DragDistanceTolerance(tolerance) => drag.distance_tolerance = Some(tolerance),
+            _ => {}
+        }
+    }
+
+    if drag.pieces.is_empty() || drag.answer_points.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "A Drag Puzzle requires at least one piece and one answer point",
+        ));
+    }
+
+    Ok(drag)
 }

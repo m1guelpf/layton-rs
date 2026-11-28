@@ -1,7 +1,7 @@
 use std::{fs, io, path::Path};
 
 use crate::puzzle::{
-    AnswerButton, Character, CorrectAnswerArt, CutMask, HandlerKind, Pitcher, PuzzleArt,
+    AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, HandlerKind, Pitcher, PuzzleArt,
 };
 
 pub struct GdsReader {
@@ -89,6 +89,9 @@ impl GdsReader {
                 let int_value = u32::from_le_bytes(self.read_bytes()?);
                 Ok(Item::Value(Value::Int(int_value)))
             }
+            2 => Ok(Item::Value(Value::Float(f32::from_le_bytes(
+                self.read_bytes()?,
+            )))),
             3 => {
                 let len = usize::from(u16::from_le_bytes(self.read_bytes()?));
 
@@ -137,16 +140,17 @@ impl GdsReader {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 enum Item {
     Eof,
     Opcode(u16),
     Value(Value),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq)]
 enum Value {
     Int(u32),
+    Float(f32),
     String(String),
 }
 
@@ -157,8 +161,9 @@ pub enum Opcode {
     Pitcher(Pitcher),
     CutMask(CutMask),
     CutRuleMode(u32),
-    PuzzleArt(PuzzleArt),
     Handler(HandlerKind),
+    PuzzleArt(PuzzleArt),
+    DragPiece(DragPiece),
     CoordinateScale(u32),
     AllowDiagonalSegments,
     CutBoardParameter(u32),
@@ -166,6 +171,8 @@ pub enum Opcode {
     InkColor((u32, u32, u32)),
     AnswerButton(AnswerButton),
     BlockedRectangle([u32; 4]),
+    DragDistanceTolerance(f32),
+    DragAnswerPoint((u32, u32)),
     UseLiveBoardForQuestionIntro,
     GridOrigin { x: u32, y: u32 },
     FirstLineColor((u32, u32, u32)),
@@ -201,6 +208,7 @@ impl Opcode {
             170 => parse!([Value::Int(mode)] => Self::CutRuleMode(mode)),
             165 => parse!([Value::Int(scale)] => Self::CoordinateScale(scale)),
             192 => parse!([Value::Int(value)] => Self::CutBoardParameter(value)),
+            242 => parse!([Value::Float(tolerance)] => Self::DragDistanceTolerance(tolerance)),
             102 => parse!(
                 [] => Self::Judge(Character::Layton)
             ),
@@ -219,6 +227,9 @@ impl Opcode {
             160 => parse!(
                 [Value::Int(x), Value::Int(y)] => Self::CutSnapPoint((x, y))
             ),
+            56 => parse!(
+                [Value::Int(x), Value::Int(y)] => Self::DragAnswerPoint((x, y))
+            ),
             66 => parse!(
                 [Value::Int(r), Value::Int(g), Value::Int(b)] => Self::InkColor((r, g, b))
             ),
@@ -236,6 +247,10 @@ impl Opcode {
             ),
             27 => parse!(
                 [Value::String(name)] => Self::Handler(name.parse().map_err(|()| io::Error::new(io::ErrorKind::InvalidData, format!("Failed to parse Handler from {name}")))?)
+            ),
+            108 => parse!(
+                [Value::Int(x), Value::Int(y), Value::String(sprite), Value::String(animation)] =>
+                    Self::DragPiece(DragPiece { start: (x, y), sprite, animation })
             ),
             159 => parse!(
                 [Value::Int(x1), Value::Int(y1), Value::Int(x2), Value::Int(y2), Value::Int(code)] =>

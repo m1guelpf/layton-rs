@@ -51,4 +51,10 @@ mod tests {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
         assert!(matches!(puzzle.handler, Handler::Cut(_)));
     }
+
+    #[rstest]
+    fn properly_parses_drag_puzzles(#[values(71, 111, 127, 132, 162)] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::Drag(_)));
+    }
 }
