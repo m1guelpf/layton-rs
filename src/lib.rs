@@ -70,6 +70,12 @@ mod tests {
         assert!(matches!(puzzle.handler, Handler::SlidePuzzle(_)));
     }
 
+    #[rstest]
+    fn properly_parses_slide_puzzle_2(#[values(13, 46, 155, 159, 160, 161)] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::SlidePuzzle2(_)));
+    }
+
     #[test]
     fn attaches_slide_destinations_to_the_preceding_tile() {
         let puzzle = Puzzle::open(Path::new("./data/q92_param.gds")).unwrap();

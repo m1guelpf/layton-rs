@@ -30,6 +30,7 @@ pub enum Handler {
     Connect(ConnectPuzzle),
     OnOff(Vec<OnOffSwitch>),
     SlidePuzzle(SlidePuzzle),
+    SlidePuzzle2(SlidePuzzle),
     RiverCross(RiverCrossPuzzle),
     DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
@@ -54,6 +55,7 @@ pub enum HandlerKind {
     PlaceTarget,
     SlidePuzzle,
     RiverCross2,
+    SlidePuzzle2,
     MatchTutorial,
 }
 
@@ -77,6 +79,7 @@ impl FromStr for HandlerKind {
             "Place Target" => Ok(Self::PlaceTarget),
             "Slide Puzzle" => Ok(Self::SlidePuzzle),
             "River Cross 2" => Ok(Self::RiverCross2),
+            "Slide Puzzle 2" => Ok(Self::SlidePuzzle2),
             "Match Tutorial" => Ok(Self::MatchTutorial),
             _ => Err(()),
         }
@@ -374,6 +377,7 @@ impl Puzzle {
             Some(HandlerKind::PlaceTarget) => Handler::PlaceTarget(parse_place_target(commands)),
             Some(HandlerKind::SlidePuzzle) => Handler::SlidePuzzle(parse_slide_puzzle(commands)?),
             Some(HandlerKind::RiverCross2) => Handler::RiverCross2(parse_river_cross_2(commands)),
+            Some(HandlerKind::SlidePuzzle2) => Handler::SlidePuzzle2(parse_slide_puzzle(commands)?),
             Some(HandlerKind::FreeButton) => {
                 Handler::FreeButton(answer_buttons(commands).collect())
             }
