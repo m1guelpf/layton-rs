@@ -65,6 +65,12 @@ mod tests {
         assert!(matches!(puzzle.handler, Handler::Match(_)));
     }
 
+    #[test]
+    fn properly_parses_match_tutorial() {
+        let puzzle = Puzzle::open(Path::new("./data/q0_param.gds")).unwrap();
+        assert!(matches!(puzzle.handler, Handler::MatchTutorial));
+    }
+
     #[rstest]
     fn properly_parses_draw_input2_presets(
         #[values(

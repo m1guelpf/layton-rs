@@ -4,8 +4,8 @@ use crate::gds::{GdsReader, Opcode};
 
 #[derive(Debug)]
 pub struct Puzzle {
-    pub hints: u32,
     pub handler: Handler,
+    pub hints: Option<u32>,
     pub judge: Option<Character>,
     pub puzzle_art: Option<PuzzleArt>,
     pub correct_answer_art: Option<CorrectAnswerArt>,
@@ -19,6 +19,7 @@ pub enum Character {
 
 #[derive(Debug)]
 pub enum Handler {
+    MatchTutorial,
     Cup(CupPuzzle),
     Cut(CutPuzzle),
     Coin(CoinPuzzle),
@@ -39,6 +40,7 @@ pub enum HandlerKind {
     Connect,
     FreeButton,
     DrawInput2,
+    MatchTutorial,
 }
 
 impl FromStr for HandlerKind {
@@ -54,6 +56,7 @@ impl FromStr for HandlerKind {
             "Drag Puzzle" => Ok(Self::Drag),
             "Free Button" => Ok(Self::FreeButton),
             "Draw Input2" => Ok(Self::DrawInput2),
+            "Match Tutorial" => Ok(Self::MatchTutorial),
             _ => Err(()),
         }
     }
@@ -241,6 +244,7 @@ impl Puzzle {
         }
 
         let handler = match name {
+            Some(HandlerKind::MatchTutorial) => Handler::MatchTutorial,
             Some(HandlerKind::Cup) => Handler::Cup(parse_cup(commands)?),
             Some(HandlerKind::Cut) => Handler::Cut(parse_cut(commands)?),
             Some(HandlerKind::Coin) => Handler::Coin(parse_coin(commands)?),
@@ -258,12 +262,11 @@ impl Puzzle {
         };
 
         Ok(Self {
+            hints,
             judge,
             handler,
             puzzle_art,
             correct_answer_art,
-            hints: hints
-                .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Missing hints"))?,
         })
     }
 }
