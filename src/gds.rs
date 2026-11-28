@@ -183,8 +183,11 @@ pub enum Opcode {
     UseLiveBoardForQuestionIntro,
     RiverWolfPosition((u32, u32)),
     RiverChickPosition((u32, u32)),
+    RiverSheepPosition((u32, u32)),
     FirstLineColor((u32, u32, u32)),
     SecondLineColor((u32, u32, u32)),
+    RiverCaptainPosition((u32, u32)),
+    RiverCabbagePosition((u32, u32)),
     CutAnswerSegment([(u32, u32); 2]),
     CorrectAnswerArt(CorrectAnswerArt),
     PlaceTargetMarker(PlaceTargetMarker),
@@ -258,7 +261,10 @@ impl Opcode {
             192 => parse!([Value::Int(value)] => Self::CutBoardParameter(value)),
             50 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverWolfPosition((x, y))),
             49 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverChickPosition((x, y))),
+            139 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverSheepPosition((x, y))),
             242 => parse!([Value::Float(tolerance)] => Self::DragDistanceTolerance(tolerance)),
+            137 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverCaptainPosition((x, y))),
+            138 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverCabbagePosition((x, y))),
             61 => parse!([Value::Int(column), Value::Int(row)] => Self::FixedQueen((column, row))),
             102 => parse!(
                 [] => Self::Judge(Character::Layton)

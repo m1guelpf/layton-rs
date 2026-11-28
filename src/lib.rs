@@ -52,6 +52,13 @@ mod tests {
     }
 
     #[rstest]
+    #[case(28)]
+    fn properly_parses_river_cross_2(#[case] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::RiverCross2(_)));
+    }
+
+    #[rstest]
     #[case(9)]
     fn properly_parses_coin_puzzles(#[case] puzzle: u32) {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();

@@ -31,6 +31,7 @@ pub enum Handler {
     RiverCross(RiverCrossPuzzle),
     DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
+    RiverCross2(RiverCross2Puzzle),
     PlaceTarget(Vec<PlaceTargetMarker>),
 }
 
@@ -48,6 +49,7 @@ pub enum HandlerKind {
     DrawInput2,
     RiverCross,
     PlaceTarget,
+    RiverCross2,
     MatchTutorial,
 }
 
@@ -68,6 +70,7 @@ impl FromStr for HandlerKind {
             "Draw Input2" => Ok(Self::DrawInput2),
             "River Cross" => Ok(Self::RiverCross),
             "Place Target" => Ok(Self::PlaceTarget),
+            "River Cross 2" => Ok(Self::RiverCross2),
             "Match Tutorial" => Ok(Self::MatchTutorial),
             _ => Err(()),
         }
@@ -129,6 +132,14 @@ pub enum QueenRule {
 pub struct RiverCrossPuzzle {
     pub wolf_positions: Vec<(u32, u32)>,
     pub chick_positions: Vec<(u32, u32)>,
+}
+
+#[derive(Debug)]
+pub struct RiverCross2Puzzle {
+    pub wolf_positions: Vec<(u32, u32)>,
+    pub sheep_positions: Vec<(u32, u32)>,
+    pub captain_positions: Vec<(u32, u32)>,
+    pub cabbage_positions: Vec<(u32, u32)>,
 }
 
 #[derive(Debug)]
@@ -305,6 +316,7 @@ impl Puzzle {
             Some(HandlerKind::RiverCross) => Handler::RiverCross(parse_river_cross(commands)),
             Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
             Some(HandlerKind::PlaceTarget) => Handler::PlaceTarget(parse_place_target(commands)),
+            Some(HandlerKind::RiverCross2) => Handler::RiverCross2(parse_river_cross_2(commands)),
             Some(HandlerKind::FreeButton) => {
                 Handler::FreeButton(answer_buttons(commands).collect())
             }
@@ -364,6 +376,27 @@ fn parse_river_cross(commands: Vec<Opcode>) -> RiverCrossPuzzle {
         match opcode {
             Opcode::RiverWolfPosition(position) => river.wolf_positions.push(position),
             Opcode::RiverChickPosition(position) => river.chick_positions.push(position),
+            _ => {}
+        }
+    }
+
+    river
+}
+
+fn parse_river_cross_2(commands: Vec<Opcode>) -> RiverCross2Puzzle {
+    let mut river = RiverCross2Puzzle {
+        wolf_positions: Vec::new(),
+        sheep_positions: Vec::new(),
+        cabbage_positions: Vec::new(),
+        captain_positions: Vec::new(),
+    };
+
+    for opcode in commands {
+        match opcode {
+            Opcode::RiverWolfPosition(position) => river.wolf_positions.push(position),
+            Opcode::RiverSheepPosition(position) => river.sheep_positions.push(position),
+            Opcode::RiverCabbagePosition(position) => river.cabbage_positions.push(position),
+            Opcode::RiverCaptainPosition(position) => river.captain_positions.push(position),
             _ => {}
         }
     }
