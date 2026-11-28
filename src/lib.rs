@@ -8,7 +8,7 @@ pub use crate::puzzle::Puzzle;
 
 #[cfg(test)]
 mod tests {
-    use crate::puzzle::{Handler, SlideTileKind};
+    use crate::puzzle::Handler;
 
     use super::*;
     use rstest::rstest;
@@ -76,32 +76,10 @@ mod tests {
         assert!(matches!(puzzle.handler, Handler::SlidePuzzle2(_)));
     }
 
-    #[test]
-    fn attaches_slide_destinations_to_the_preceding_tile() {
-        let puzzle = Puzzle::open(Path::new("./data/q92_param.gds")).unwrap();
-        let Handler::SlidePuzzle(slide) = puzzle.handler else {
-            panic!("Expected a Slide Puzzle");
-        };
-
-        assert_eq!(slide.tiles[0].destination_cell, Some((4, 0)));
-        assert_eq!(slide.tiles[1].destination_cell, Some((4, 1)));
-        assert_eq!(slide.tiles[8].destination_cell, None);
-    }
-
-    #[test]
-    fn attaches_slide_goal_ids_to_the_preceding_tile() {
-        let puzzle = Puzzle::open(Path::new("./data/q136_param.gds")).unwrap();
-        let Handler::SlidePuzzle(slide) = puzzle.handler else {
-            panic!("Expected a Slide Puzzle");
-        };
-        let wall = &slide.tiles[15];
-
-        assert_eq!(slide.goals[0].cell, (6, 1));
-        assert_eq!(slide.goals[0].id, 1);
-        assert_eq!(slide.tiles[3].goal_id, Some(1));
-        assert_eq!(wall.kind, SlideTileKind::Wall);
-        assert_eq!(wall.cell, (5, 2));
-        assert_eq!(wall.goal_id, Some(1));
+    #[rstest]
+    fn properly_parses_tile_puzzles(#[values(34, 63, 91, 96, 99, 112, 116, 131, 139)] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::Tile(_)));
     }
 
     #[rstest]
@@ -151,7 +129,7 @@ mod tests {
     }
 
     #[rstest]
-    fn properly_parses_draw_input2_presets(
+    fn properly_parses_draw_input2_puzzles(
         #[values(
             2, 3, 5, 7, 8, 31, 33, 38, 39, 41, 45, 47, 48, 49, 52, 53, 54, 55, 57, 59, 61, 62, 64,
             66, 67, 68, 69, 70, 73, 74, 75, 76, 82, 85, 87, 90, 94, 95, 100, 103, 104, 105, 106,

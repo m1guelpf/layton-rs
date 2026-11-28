@@ -24,6 +24,7 @@ pub enum Handler {
     Cut(CutPuzzle),
     Coin(CoinPuzzle),
     Drag(DragPuzzle),
+    Tile(TilePuzzle),
     Match(MatchPuzzle),
     Scale(ScalePuzzle),
     Queen(QueenPuzzle),
@@ -56,6 +57,7 @@ pub enum HandlerKind {
     SlidePuzzle,
     RiverCross2,
     SlidePuzzle2,
+    Tile,
     MatchTutorial,
 }
 
@@ -66,6 +68,7 @@ impl FromStr for HandlerKind {
         match value {
             "Cup" => Ok(Self::Cup),
             "Coin" => Ok(Self::Coin),
+            "Tile" => Ok(Self::Tile),
             "Match" => Ok(Self::Match),
             "Queen" => Ok(Self::Queen),
             "Scale" => Ok(Self::Scale),
@@ -198,6 +201,40 @@ pub enum SlideTileKind {
 pub struct SlideGoal {
     pub id: u32,
     pub cell: (u32, u32),
+}
+
+#[derive(Debug)]
+pub struct TilePuzzle {
+    pub retry_enabled: bool,
+    pub pieces: Vec<TilePiece>,
+    pub rule_mode: Option<u32>,
+    pub answer_layout_count: u32,
+    pub target_slots: Vec<(u32, u32)>,
+    /// Required angles in piece order.
+    pub answer_rotations_degrees: Vec<f32>,
+    pub use_live_board_for_question_intro: bool,
+    pub rotation_regions: Vec<TileRotationRegion>,
+}
+
+#[derive(Debug)]
+pub struct TilePiece {
+    pub variant: u32,
+    pub sprite: String,
+    pub start: (u32, u32),
+    /// The destination at each index applies to the layout at that index.
+    pub answer_destinations: Vec<TileDestination>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TileDestination {
+    PieceStart(usize),
+    TargetSlot(usize),
+}
+
+#[derive(Debug)]
+pub struct TileRotationRegion {
+    pub size: (u32, u32),
+    pub origin: (u32, u32),
 }
 
 #[derive(Debug)]
@@ -367,6 +404,7 @@ impl Puzzle {
             Some(HandlerKind::Cut) => Handler::Cut(parse_cut(commands)?),
             Some(HandlerKind::Coin) => Handler::Coin(parse_coin(commands)?),
             Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
+            Some(HandlerKind::Tile) => Handler::Tile(parse_tile(commands)?),
             Some(HandlerKind::Match) => Handler::Match(parse_match(commands)?),
             Some(HandlerKind::Queen) => Handler::Queen(parse_queen(commands)?),
             Some(HandlerKind::Scale) => Handler::Scale(parse_scale(commands)?),
@@ -543,6 +581,82 @@ fn parse_slide_puzzle(commands: Vec<Opcode>) -> io::Result<SlidePuzzle> {
         size_in_cells,
         use_live_board_for_question_intro,
     })
+}
+
+fn parse_tile(commands: Vec<Opcode>) -> io::Result<TilePuzzle> {
+    let answer_layout_count = commands
+        .iter()
+        .rev()
+        .find_map(|opcode| match opcode {
+            Opcode::TileAnswerLayoutCount(count) => Some(*count),
+            _ => None,
+        })
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Missing Tile answer layout count",
+            )
+        })?;
+
+    let mut answers = Vec::new();
+    let mut board_slots = Vec::new();
+    let mut tile = TilePuzzle {
+        rule_mode: None,
+        pieces: Vec::new(),
+        retry_enabled: true,
+        answer_layout_count,
+        target_slots: Vec::new(),
+        rotation_regions: Vec::new(),
+        answer_rotations_degrees: Vec::new(),
+        use_live_board_for_question_intro: false,
+    };
+
+    for opcode in commands {
+        match opcode {
+            Opcode::DisableRetry => tile.retry_enabled = false,
+            Opcode::RuleMode(mode) => tile.rule_mode = Some(mode),
+            Opcode::TileAnswer { piece, slot } => answers.push((piece, slot)),
+            Opcode::TileAnswerRotation(angle) => tile.answer_rotations_degrees.push(angle),
+            Opcode::UseLiveBoardForQuestionIntro => tile.use_live_board_for_question_intro = true,
+            Opcode::TileRotationRegion(region) => tile.rotation_regions.push(region),
+            Opcode::TilePiece(piece) => {
+                board_slots.push(TileDestination::PieceStart(tile.pieces.len()));
+                tile.pieces.push(piece);
+            }
+            Opcode::TileTargetSlot(slot) => {
+                board_slots.push(TileDestination::TargetSlot(tile.target_slots.len()));
+                tile.target_slots.push(slot);
+            }
+            _ => {}
+        }
+    }
+
+    for (index, slot) in answers {
+        let piece = tile.pieces.get_mut(index as usize).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Unknown Tile piece {index}"),
+            )
+        })?;
+
+        let destination = if slot < 0 {
+            // A negative value stores the complement of the board slot index.
+            *board_slots
+                .get((!slot).cast_unsigned() as usize)
+                .ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("Unknown Tile board slot {slot}"),
+                    )
+                })?
+        } else {
+            TileDestination::TargetSlot(slot.cast_unsigned() as usize)
+        };
+
+        piece.answer_destinations.push(destination);
+    }
+
+    Ok(tile)
 }
 
 fn parse_queen(commands: Vec<Opcode>) -> io::Result<QueenPuzzle> {

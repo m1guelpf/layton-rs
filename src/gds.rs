@@ -4,6 +4,7 @@ use crate::puzzle::{
     AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, DrawCharacterMode,
     DrawFieldPosition, HandlerKind, MatchPlacement, MatchTarget, MatchTolerance, OddWeightRule,
     Pitcher, PlaceTargetMarker, PuzzleArt, QueenRule, SlideGoal, SlideTile, SlideTileKind,
+    TilePiece, TileRotationRegion,
 };
 
 pub struct GdsReader {
@@ -158,6 +159,7 @@ enum Value {
 
 pub enum Opcode {
     Hints(u32),
+    DisableRetry,
     RuleMode(u32),
     MoveLimit(u32),
     Judge(Character),
@@ -170,6 +172,7 @@ pub enum Opcode {
     QueenRule(QueenRule),
     SlideTile(SlideTile),
     SlideGoal(SlideGoal),
+    TilePiece(TilePiece),
     CoordinateScale(u32),
     SlideTileGoalId(u32),
     AllowDiagonalSegments,
@@ -177,9 +180,12 @@ pub enum Opcode {
     FixedQueen((u32, u32)),
     CutBoardParameter(u32),
     AnswerPoint((u32, u32)),
+    TileAnswerRotation(f32),
     CutSnapPoint((u32, u32)),
     TargetMatch(MatchTarget),
     InkColor((u32, u32, u32)),
+    TileTargetSlot((u32, u32)),
+    TileAnswerLayoutCount(u32),
     AnswerButton(AnswerButton),
     BlockedRectangle([u32; 4]),
     DragDistanceTolerance(f32),
@@ -196,6 +202,7 @@ pub enum Opcode {
     ScaleOddWeightRule(OddWeightRule),
     CorrectAnswerArt(CorrectAnswerArt),
     PlaceTargetMarker(PlaceTargetMarker),
+    TileRotationRegion(TileRotationRegion),
     GridOrigin {
         x: u32,
         y: u32,
@@ -203,6 +210,10 @@ pub enum Opcode {
     BoardSize {
         width: u32,
         height: u32,
+    },
+    TileAnswer {
+        slot: i32,
+        piece: u32,
     },
     AnswerCoinPosition {
         x: u32,
@@ -258,6 +269,7 @@ impl Opcode {
         }
 
         match opcode {
+            190 => parse!([] => Self::DisableRetry),
             162 => parse!([] => Self::AllowDiagonalSegments),
             246 => parse!([] => Self::UseLiveBoardForQuestionIntro),
             170 => parse!([Value::Int(mode)] => Self::RuleMode(mode)),
@@ -268,7 +280,10 @@ impl Opcode {
             46 => parse!([] => Self::ScaleOddWeightRule(OddWeightRule::Lighter)),
             47 => parse!([] => Self::ScaleOddWeightRule(OddWeightRule::Heavier)),
             192 => parse!([Value::Int(value)] => Self::CutBoardParameter(value)),
+            57 => parse!([Value::Float(angle)] => Self::TileAnswerRotation(angle)),
+            118 => parse!([Value::Int(count)] => Self::TileAnswerLayoutCount(count)),
             48 => parse!([] => Self::ScaleOddWeightRule(OddWeightRule::LighterOrHeavier)),
+            116 => parse!([Value::Int(x), Value::Int(y)] => Self::TileTargetSlot((x, y))),
             50 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverWolfPosition((x, y))),
             49 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverChickPosition((x, y))),
             139 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverSheepPosition((x, y))),
@@ -321,13 +336,21 @@ impl Opcode {
             27 => parse!(
                 [Value::String(name)] => Self::Handler(name.parse().map_err(|()| io::Error::new(io::ErrorKind::InvalidData, format!("Failed to parse Handler from {name}")))?)
             ),
+            117 => parse!(
+                [Value::Int(piece), Value::Int(slot)] =>
+                    Self::TileAnswer { piece, slot: slot.cast_signed() }
+            ),
             59 => parse!(
                 [Value::Int(x), Value::Int(y), Value::Int(size_in_cells)] =>
-                    Self::QueenBoard { origin: (x, y), size_in_cells }
+                Self::QueenBoard { origin: (x, y), size_in_cells }
             ),
             42 => parse!(
                 [Value::Int(x), Value::Int(y), Value::Float(angle_degrees)] =>
-                    Self::InitialMatch(MatchPlacement { position: (x, y), angle_degrees })
+                Self::InitialMatch(MatchPlacement { position: (x, y), angle_degrees })
+            ),
+            181 => parse!(
+                [Value::Int(x), Value::Int(y), Value::Int(width), Value::Int(height)] =>
+                    Self::TileRotationRegion(TileRotationRegion { origin: (x, y), size: (width, height) })
             ),
             108 => parse!(
                 [Value::Int(x), Value::Int(y), Value::String(sprite), Value::String(animation)] =>
@@ -383,6 +406,15 @@ impl Opcode {
                     Self::TargetMatch(MatchTarget {
                         tolerance: None,
                         placement: MatchPlacement { position: (x, y), angle_degrees },
+                    })
+            ),
+            115 => parse!(
+                [Value::Int(x), Value::Int(y), Value::String(sprite), Value::Int(variant)] =>
+                    Self::TilePiece(TilePiece {
+                        start: (x, y),
+                        sprite,
+                        variant,
+                        answer_destinations: Vec::new(),
                     })
             ),
             58 => parse!(
