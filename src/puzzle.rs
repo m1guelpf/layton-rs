@@ -28,6 +28,7 @@ pub enum Handler {
     Queen(QueenPuzzle),
     Connect(ConnectPuzzle),
     OnOff(Vec<OnOffSwitch>),
+    RiverCross(RiverCrossPuzzle),
     DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
     PlaceTarget(Vec<PlaceTargetMarker>),
@@ -45,6 +46,7 @@ pub enum HandlerKind {
     Connect,
     FreeButton,
     DrawInput2,
+    RiverCross,
     PlaceTarget,
     MatchTutorial,
 }
@@ -64,6 +66,7 @@ impl FromStr for HandlerKind {
             "Drag Puzzle" => Ok(Self::Drag),
             "Free Button" => Ok(Self::FreeButton),
             "Draw Input2" => Ok(Self::DrawInput2),
+            "River Cross" => Ok(Self::RiverCross),
             "Place Target" => Ok(Self::PlaceTarget),
             "Match Tutorial" => Ok(Self::MatchTutorial),
             _ => Err(()),
@@ -120,6 +123,12 @@ pub enum QueenRule {
     /// Each queen must be safe. Each empty square must be under attack.
     CoverBoard,
     NonAttacking,
+}
+
+#[derive(Debug)]
+pub struct RiverCrossPuzzle {
+    pub wolf_positions: Vec<(u32, u32)>,
+    pub chick_positions: Vec<(u32, u32)>,
 }
 
 #[derive(Debug)]
@@ -291,8 +300,9 @@ impl Puzzle {
             Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
             Some(HandlerKind::Match) => Handler::Match(parse_match(commands)?),
             Some(HandlerKind::Queen) => Handler::Queen(parse_queen(commands)?),
-            Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
             Some(HandlerKind::OnOff) => Handler::OnOff(parse_on_off(commands)),
+            Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
+            Some(HandlerKind::RiverCross) => Handler::RiverCross(parse_river_cross(commands)),
             Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
             Some(HandlerKind::PlaceTarget) => Handler::PlaceTarget(parse_place_target(commands)),
             Some(HandlerKind::FreeButton) => {
@@ -342,6 +352,23 @@ fn parse_place_target(commands: Vec<Opcode>) -> Vec<PlaceTargetMarker> {
             _ => None,
         })
         .collect()
+}
+
+fn parse_river_cross(commands: Vec<Opcode>) -> RiverCrossPuzzle {
+    let mut river = RiverCrossPuzzle {
+        wolf_positions: Vec::new(),
+        chick_positions: Vec::new(),
+    };
+
+    for opcode in commands {
+        match opcode {
+            Opcode::RiverWolfPosition(position) => river.wolf_positions.push(position),
+            Opcode::RiverChickPosition(position) => river.chick_positions.push(position),
+            _ => {}
+        }
+    }
+
+    river
 }
 
 fn parse_queen(commands: Vec<Opcode>) -> io::Result<QueenPuzzle> {

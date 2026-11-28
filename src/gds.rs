@@ -181,6 +181,8 @@ pub enum Opcode {
     DragAnswerPoint((u32, u32)),
     InitialMatch(MatchPlacement),
     UseLiveBoardForQuestionIntro,
+    RiverWolfPosition((u32, u32)),
+    RiverChickPosition((u32, u32)),
     FirstLineColor((u32, u32, u32)),
     SecondLineColor((u32, u32, u32)),
     CutAnswerSegment([(u32, u32); 2]),
@@ -254,6 +256,8 @@ impl Opcode {
             60 => parse!([Value::Int(count)] => Self::QueensToPlace(count)),
             165 => parse!([Value::Int(scale)] => Self::CoordinateScale(scale)),
             192 => parse!([Value::Int(value)] => Self::CutBoardParameter(value)),
+            50 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverWolfPosition((x, y))),
+            49 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverChickPosition((x, y))),
             242 => parse!([Value::Float(tolerance)] => Self::DragDistanceTolerance(tolerance)),
             61 => parse!([Value::Int(column), Value::Int(row)] => Self::FixedQueen((column, row))),
             102 => parse!(
