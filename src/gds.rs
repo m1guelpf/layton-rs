@@ -1,7 +1,8 @@
 use std::{fs, io, path::Path};
 
 use crate::puzzle::{
-    AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, HandlerKind, Pitcher, PuzzleArt,
+    AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, DrawCharacterMode,
+    DrawFieldPosition, HandlerKind, Pitcher, PuzzleArt,
 };
 
 pub struct GdsReader {
@@ -174,16 +175,48 @@ pub enum Opcode {
     DragDistanceTolerance(f32),
     DragAnswerPoint((u32, u32)),
     UseLiveBoardForQuestionIntro,
-    GridOrigin { x: u32, y: u32 },
     FirstLineColor((u32, u32, u32)),
     SecondLineColor((u32, u32, u32)),
     CutAnswerSegment([(u32, u32); 2]),
     CorrectAnswerArt(CorrectAnswerArt),
-    BoardSize { width: u32, height: u32 },
-    AnswerCoinPosition { x: u32, y: u32 },
-    LiquidColor { r: u32, g: u32, b: u32 },
-    InitialCoinPosition { x: u32, y: u32 },
-    ConnectPair { id: u32, cell: (u32, u32) },
+    GridOrigin {
+        x: u32,
+        y: u32,
+    },
+    BoardSize {
+        width: u32,
+        height: u32,
+    },
+    AnswerCoinPosition {
+        x: u32,
+        y: u32,
+    },
+    InitialCoinPosition {
+        x: u32,
+        y: u32,
+    },
+    ConnectPair {
+        id: u32,
+        cell: (u32, u32),
+    },
+    DrawInputSettings {
+        field_count: u32,
+        character_mode: DrawCharacterMode,
+    },
+    DrawFieldLayout {
+        index: u32,
+        max_characters: u32,
+        position: DrawFieldPosition,
+    },
+    DrawFieldAnswer {
+        index: u32,
+        answer: String,
+    },
+    LiquidColor {
+        r: u32,
+        g: u32,
+        b: u32,
+    },
 }
 
 impl Opcode {
@@ -209,6 +242,9 @@ impl Opcode {
             165 => parse!([Value::Int(scale)] => Self::CoordinateScale(scale)),
             192 => parse!([Value::Int(value)] => Self::CutBoardParameter(value)),
             242 => parse!([Value::Float(tolerance)] => Self::DragDistanceTolerance(tolerance)),
+            251 => parse!(
+                [Value::Int(index), Value::String(answer)] => Self::DrawFieldAnswer { index, answer }
+            ),
             102 => parse!(
                 [] => Self::Judge(Character::Layton)
             ),
@@ -260,6 +296,18 @@ impl Opcode {
                 [Value::Int(x1), Value::Int(y1), Value::Int(x2), Value::Int(y2)] =>
                     Self::CutAnswerSegment([(x1, y1), (x2, y2)])
             ),
+            11 => parse!(
+                [Value::String(asset), Value::Int(background_layer)] => Self::PuzzleArt(PuzzleArt {
+                    asset,
+                    background_layer,
+                })
+            ),
+            31 => parse!(
+                [Value::Int(puzzle_id), Value::Int(is_localized)] => Self::CorrectAnswerArt(CorrectAnswerArt{
+                    puzzle_id,
+                    is_localized: is_localized != 0,
+                })
+            ),
             41 => parse!(
                 [Value::Int(x), Value::Int(y),  Value::Int(id)] => Self::ConnectPair {
                     id,
@@ -273,27 +321,6 @@ impl Opcode {
                     b,
                 }
             ),
-            58 => parse!(
-                [Value::String(sprite), Value::Int(x), Value::Int(y), Value::Int(variant), Value::Int(capacity_tenths_of_liter), Value::Int(target_tenths_of_liter)] => Self::Pitcher(Pitcher {
-                    sprite,
-                    variant,
-                    position: (x, y),
-                    target_tenths_of_liter,
-                    capacity_tenths_of_liter,
-                })
-            ),
-            11 => parse!(
-                [Value::String(asset), Value::Int(background_layer)] => Self::PuzzleArt(PuzzleArt {
-                    asset,
-                    background_layer,
-                })
-            ),
-            31 => parse!(
-                [Value::Int(puzzle_id), Value::Int(is_localized)] => Self::CorrectAnswerArt(CorrectAnswerArt{
-                    puzzle_id,
-                    is_localized: is_localized != 0,
-                })
-            ),
             37 => parse!(
                 [
                     Value::Int(x),
@@ -305,6 +332,15 @@ impl Opcode {
                     Value::Int(x),
                     Value::Int(y),
                 ] => Self::AnswerCoinPosition { x, y }
+            ),
+            58 => parse!(
+                [Value::String(sprite), Value::Int(x), Value::Int(y), Value::Int(variant), Value::Int(capacity_tenths_of_liter), Value::Int(target_tenths_of_liter)] => Self::Pitcher(Pitcher {
+                    sprite,
+                    variant,
+                    position: (x, y),
+                    target_tenths_of_liter,
+                    capacity_tenths_of_liter,
+                })
             ),
             93 => parse!(
                 [
@@ -319,6 +355,35 @@ impl Opcode {
                     sprite,
                     is_correct: is_correct != 0,
                 })
+            ),
+            250 => parse!(
+                [Value::Int(index), Value::Int(x), Value::Int(y), Value::Int(max_characters)] => {
+                    let x = x.cast_signed();
+
+                    let position = if x < 0 {
+                        DrawFieldPosition::Preset(x)
+                    } else {
+                        DrawFieldPosition::Coordinates { x, y: y.cast_signed() }
+                    };
+
+                    Self::DrawFieldLayout { index, position, max_characters }
+                }
+            ),
+            168 => parse!(
+                [Value::Int(mode), Value::Int(field_count)] => {
+                    let character_mode = match mode {
+                        0 => DrawCharacterMode::Digits,
+                        2 => DrawCharacterMode::Katakana,
+                        3 => DrawCharacterMode::Hiragana,
+                        1 => DrawCharacterMode::LatinLetters,
+                        _ => return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!("Unknown Draw Input2 character mode {mode}"),
+                        )),
+                    };
+
+                    Self::DrawInputSettings { character_mode, field_count }
+                }
             ),
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidData,

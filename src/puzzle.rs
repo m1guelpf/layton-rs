@@ -24,6 +24,7 @@ pub enum Handler {
     Coin(CoinPuzzle),
     Drag(DragPuzzle),
     Connect(ConnectPuzzle),
+    DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
 }
 
@@ -35,6 +36,7 @@ pub enum HandlerKind {
     Drag,
     Connect,
     FreeButton,
+    DrawInput2,
 }
 
 impl FromStr for HandlerKind {
@@ -48,6 +50,7 @@ impl FromStr for HandlerKind {
             "Connect" => Ok(Self::Connect),
             "Drag Puzzle" => Ok(Self::Drag),
             "Free Button" => Ok(Self::FreeButton),
+            "Draw Input2" => Ok(Self::DrawInput2),
             _ => Err(()),
         }
     }
@@ -140,6 +143,35 @@ pub struct DragPiece {
 }
 
 #[derive(Debug)]
+pub struct DrawInput2Puzzle {
+    pub fields: Vec<DrawField>,
+    pub character_mode: DrawCharacterMode,
+    pub ink_color: Option<(u32, u32, u32)>,
+    pub use_live_board_for_question_intro: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrawCharacterMode {
+    Digits,
+    Katakana,
+    Hiragana,
+    LatinLetters,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DrawFieldPosition {
+    Preset(i32),
+    Coordinates { x: i32, y: i32 },
+}
+
+#[derive(Debug)]
+pub struct DrawField {
+    pub answer: String,
+    pub max_characters: u32,
+    pub position: DrawFieldPosition,
+}
+
+#[derive(Debug)]
 pub struct Pitcher {
     pub variant: u32,
     pub sprite: String,
@@ -187,6 +219,7 @@ impl Puzzle {
             Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
             Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
             Some(HandlerKind::FreeButton) => Handler::FreeButton(parse_free_button(commands)),
+            Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
             None => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -246,7 +279,7 @@ fn parse_coin(commands: Vec<Opcode>) -> io::Result<CoinPuzzle> {
             answer_positions,
             initial_positions,
         });
-    };
+    }
 
     Err(io::Error::new(
         io::ErrorKind::InvalidData,
@@ -421,4 +454,93 @@ fn parse_drag(commands: Vec<Opcode>) -> io::Result<DragPuzzle> {
     }
 
     Ok(drag)
+}
+
+fn parse_draw_input2(commands: &[Opcode]) -> io::Result<DrawInput2Puzzle> {
+    let mut ink_color = None;
+    let mut settings = None;
+    let mut highest_field_index = None;
+    let mut use_live_board_for_question_intro = false;
+
+    for opcode in commands {
+        match *opcode {
+            Opcode::InkColor(color) => ink_color = Some(color),
+            Opcode::UseLiveBoardForQuestionIntro => use_live_board_for_question_intro = true,
+            Opcode::DrawFieldAnswer { index, .. } | Opcode::DrawFieldLayout { index, .. } => {
+                highest_field_index = highest_field_index.max(Some(index));
+            }
+            Opcode::DrawInputSettings {
+                field_count,
+                character_mode,
+            } => {
+                settings = Some((character_mode, field_count));
+            }
+            _ => {}
+        }
+    }
+
+    let Some((character_mode, field_count)) = settings else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Missing Draw Input2 settings",
+        ));
+    };
+
+    if !(1..=3).contains(&field_count) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Draw Input2 requires one to three fields",
+        ));
+    }
+    if let Some(index) = highest_field_index
+        && index >= field_count
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("Draw Input2 field index {index} is out of range"),
+        ));
+    }
+
+    let fields = (0..field_count)
+        .map(|index| {
+            draw_field(commands, index).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("Missing the layout or answer for Draw Input2 field {index}"),
+                )
+            })
+        })
+        .collect::<io::Result<_>>()?;
+
+    Ok(DrawInput2Puzzle {
+        fields,
+        ink_color,
+        character_mode,
+        use_live_board_for_question_intro,
+    })
+}
+
+fn draw_field(commands: &[Opcode], index: u32) -> Option<DrawField> {
+    let (position, max_characters) = commands.iter().rev().find_map(|opcode| match *opcode {
+        Opcode::DrawFieldLayout {
+            position,
+            index: field,
+            max_characters,
+        } if field == index => Some((position, max_characters)),
+        _ => None,
+    })?;
+
+    let answer = commands.iter().rev().find_map(|opcode| match opcode {
+        Opcode::DrawFieldAnswer {
+            answer,
+            index: field,
+        } if *field == index => Some(answer),
+        _ => None,
+    })?;
+
+    Some(DrawField {
+        position,
+        max_characters,
+        answer: answer.clone(),
+    })
 }

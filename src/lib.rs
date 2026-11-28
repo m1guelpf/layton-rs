@@ -1,4 +1,5 @@
 #![warn(clippy::all, clippy::pedantic, clippy::nursery)]
+#![allow(clippy::inconsistent_struct_constructor)]
 
 mod gds;
 mod puzzle;
@@ -56,5 +57,20 @@ mod tests {
     fn properly_parses_drag_puzzles(#[values(71, 111, 127, 132, 162)] puzzle: u32) {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
         assert!(matches!(puzzle.handler, Handler::Drag(_)));
+    }
+
+    #[rstest]
+    fn properly_parses_draw_input2_presets(
+        #[values(
+            2, 3, 5, 7, 8, 31, 33, 38, 39, 41, 45, 47, 48, 49, 52, 53, 54, 55, 57, 59, 61, 62, 64,
+            66, 67, 68, 69, 70, 73, 74, 75, 76, 82, 85, 87, 90, 94, 95, 100, 103, 104, 105, 106,
+            107, 108, 109, 110, 121, 122, 126, 129, 130, 133, 135, 137, 140, 144, 145, 146, 147,
+            148, 149, 150, 151, 152, 153, 154, 156, 157, 158, 164, 165, 166, 167, 169, 170, 172,
+            173, 175, 176, 177, 178, 179, 182, 183, 184, 185, 186, 188, 189
+        )]
+        puzzle: u32,
+    ) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::DrawInput2(_)));
     }
 }
