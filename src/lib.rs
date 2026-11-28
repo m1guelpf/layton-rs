@@ -83,6 +83,12 @@ mod tests {
     }
 
     #[rstest]
+    fn properly_parses_trace_puzzles(#[values(21, 22)] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::Trace(_)));
+    }
+
+    #[rstest]
     #[case(9)]
     fn properly_parses_coin_puzzles(#[case] puzzle: u32) {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();

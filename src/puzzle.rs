@@ -25,6 +25,7 @@ pub enum Handler {
     Coin(CoinPuzzle),
     Drag(DragPuzzle),
     Tile(TilePuzzle),
+    Trace(TracePuzzle),
     Match(MatchPuzzle),
     Scale(ScalePuzzle),
     Queen(QueenPuzzle),
@@ -44,11 +45,13 @@ pub enum HandlerKind {
     Cut,
     Cup,
     Coin,
+    Tile,
     Drag,
     Match,
     Queen,
     Scale,
     OnOff,
+    Trace,
     Connect,
     FreeButton,
     DrawInput2,
@@ -57,7 +60,6 @@ pub enum HandlerKind {
     SlidePuzzle,
     RiverCross2,
     SlidePuzzle2,
-    Tile,
     MatchTutorial,
 }
 
@@ -69,6 +71,7 @@ impl FromStr for HandlerKind {
             "Cup" => Ok(Self::Cup),
             "Coin" => Ok(Self::Coin),
             "Tile" => Ok(Self::Tile),
+            "Trace" => Ok(Self::Trace),
             "Match" => Ok(Self::Match),
             "Queen" => Ok(Self::Queen),
             "Scale" => Ok(Self::Scale),
@@ -235,6 +238,14 @@ pub enum TileDestination {
 pub struct TileRotationRegion {
     pub size: (u32, u32),
     pub origin: (u32, u32),
+}
+
+#[derive(Debug)]
+pub struct TracePuzzle {
+    pub fill_seed: (u32, u32),
+    pub inside_points: Vec<(u32, u32)>,
+    pub outside_points: Vec<(u32, u32)>,
+    pub ink_color: Option<(u32, u32, u32)>,
 }
 
 #[derive(Debug)]
@@ -405,6 +416,7 @@ impl Puzzle {
             Some(HandlerKind::Coin) => Handler::Coin(parse_coin(commands)?),
             Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
             Some(HandlerKind::Tile) => Handler::Tile(parse_tile(commands)?),
+            Some(HandlerKind::Trace) => Handler::Trace(parse_trace(commands)?),
             Some(HandlerKind::Match) => Handler::Match(parse_match(commands)?),
             Some(HandlerKind::Queen) => Handler::Queen(parse_queen(commands)?),
             Some(HandlerKind::Scale) => Handler::Scale(parse_scale(commands)?),
@@ -657,6 +669,33 @@ fn parse_tile(commands: Vec<Opcode>) -> io::Result<TilePuzzle> {
     }
 
     Ok(tile)
+}
+
+fn parse_trace(commands: Vec<Opcode>) -> io::Result<TracePuzzle> {
+    let mut fill_seed = None;
+    let mut ink_color = None;
+    let mut inside_points = Vec::new();
+    let mut outside_points = Vec::new();
+
+    for opcode in commands {
+        match opcode {
+            Opcode::InkColor(color) => ink_color = Some(color),
+            Opcode::TraceFillSeed(point) => fill_seed = Some(point),
+            Opcode::TraceInsidePoint(point) => inside_points.push(point),
+            Opcode::TraceOutsidePoint(point) => outside_points.push(point),
+            _ => {}
+        }
+    }
+
+    let fill_seed = fill_seed
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Missing Trace fill seed"))?;
+
+    Ok(TracePuzzle {
+        ink_color,
+        fill_seed,
+        inside_points,
+        outside_points,
+    })
 }
 
 fn parse_queen(commands: Vec<Opcode>) -> io::Result<QueenPuzzle> {
