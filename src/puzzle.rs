@@ -29,6 +29,7 @@ pub enum Handler {
     Queen(QueenPuzzle),
     Connect(ConnectPuzzle),
     OnOff(Vec<OnOffSwitch>),
+    SlidePuzzle(SlidePuzzle),
     RiverCross(RiverCrossPuzzle),
     DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
@@ -51,6 +52,7 @@ pub enum HandlerKind {
     DrawInput2,
     RiverCross,
     PlaceTarget,
+    SlidePuzzle,
     RiverCross2,
     MatchTutorial,
 }
@@ -73,6 +75,7 @@ impl FromStr for HandlerKind {
             "Draw Input2" => Ok(Self::DrawInput2),
             "River Cross" => Ok(Self::RiverCross),
             "Place Target" => Ok(Self::PlaceTarget),
+            "Slide Puzzle" => Ok(Self::SlidePuzzle),
             "River Cross 2" => Ok(Self::RiverCross2),
             "Match Tutorial" => Ok(Self::MatchTutorial),
             _ => Err(()),
@@ -157,6 +160,41 @@ pub enum OddWeightRule {
     Lighter,
     Heavier,
     LighterOrHeavier,
+}
+
+#[derive(Debug)]
+pub struct SlidePuzzle {
+    pub cell_size: u32,
+    pub goals: Vec<SlideGoal>,
+    pub tiles: Vec<SlideTile>,
+    pub rule_mode: Option<u32>,
+    pub grid_origin: (u32, u32),
+    pub size_in_cells: (u32, u32),
+    pub use_live_board_for_question_intro: bool,
+}
+
+#[derive(Debug)]
+pub struct SlideTile {
+    pub cell: (u32, u32),
+    pub animation: String,
+    pub kind: SlideTileKind,
+    pub goal_id: Option<u32>,
+    pub destination_cell: Option<(u32, u32)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlideTileKind {
+    Exit,
+    Wall,
+    Movable,
+    Vertical,
+    Horizontal,
+}
+
+#[derive(Debug)]
+pub struct SlideGoal {
+    pub id: u32,
+    pub cell: (u32, u32),
 }
 
 #[derive(Debug)]
@@ -334,6 +372,7 @@ impl Puzzle {
             Some(HandlerKind::RiverCross) => Handler::RiverCross(parse_river_cross(commands)),
             Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
             Some(HandlerKind::PlaceTarget) => Handler::PlaceTarget(parse_place_target(commands)),
+            Some(HandlerKind::SlidePuzzle) => Handler::SlidePuzzle(parse_slide_puzzle(commands)?),
             Some(HandlerKind::RiverCross2) => Handler::RiverCross2(parse_river_cross_2(commands)),
             Some(HandlerKind::FreeButton) => {
                 Handler::FreeButton(answer_buttons(commands).collect())
@@ -447,6 +486,58 @@ fn parse_scale(commands: Vec<Opcode>) -> io::Result<ScalePuzzle> {
         weight_count,
         weighing_limit,
         odd_weight_rule,
+    })
+}
+
+fn parse_slide_puzzle(commands: Vec<Opcode>) -> io::Result<SlidePuzzle> {
+    let mut cell_size = None;
+    let mut rule_mode = None;
+    let mut goals = Vec::new();
+    let mut grid_origin = None;
+    let mut size_in_cells = None;
+    let mut tiles = Vec::<SlideTile>::new();
+    let mut use_live_board_for_question_intro = false;
+
+    for opcode in commands {
+        match opcode {
+            Opcode::RuleMode(mode) => rule_mode = Some(mode),
+            Opcode::SlideTile(tile) => tiles.push(tile),
+            Opcode::SlideGoal(goal) => goals.push(goal),
+            Opcode::CoordinateScale(size) => cell_size = Some(size),
+            Opcode::GridOrigin { x, y } => grid_origin = Some((x, y)),
+            Opcode::UseLiveBoardForQuestionIntro => use_live_board_for_question_intro = true,
+            Opcode::BoardSize { width, height } => size_in_cells = Some((width, height)),
+            Opcode::AnswerPoint(cell) => {
+                if let Some(tile) = tiles.last_mut() {
+                    tile.destination_cell = Some(cell);
+                }
+            }
+            Opcode::SlideTileGoalId(id) => {
+                if let Some(tile) = tiles.last_mut() {
+                    tile.goal_id = Some(id);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let (Some(grid_origin), Some(size_in_cells), Some(cell_size)) =
+        (grid_origin, size_in_cells, cell_size)
+    else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "A Slide Puzzle requires a grid origin, grid dimensions, and a cell size",
+        ));
+    };
+
+    Ok(SlidePuzzle {
+        tiles,
+        goals,
+        cell_size,
+        rule_mode,
+        grid_origin,
+        size_in_cells,
+        use_live_board_for_question_intro,
     })
 }
 
@@ -644,7 +735,7 @@ fn parse_cut(commands: Vec<Opcode>) -> io::Result<CutPuzzle> {
 
     for opcode in &commands {
         match opcode {
-            Opcode::CutRuleMode(mode) => rule_mode = Some(*mode),
+            Opcode::RuleMode(mode) => rule_mode = Some(*mode),
             Opcode::GridOrigin { x, y } => board_origin = Some((*x, *y)),
             Opcode::BoardSize { width, height } => board_size = Some((*width, *height)),
             _ => {}
@@ -708,8 +799,8 @@ fn parse_drag(commands: Vec<Opcode>) -> io::Result<DragPuzzle> {
     for opcode in commands {
         match opcode {
             Opcode::DragPiece(piece) => drag.pieces.push(piece),
+            Opcode::AnswerPoint(point) => drag.answer_points.push(point),
             Opcode::InkColor(color) => drag.ink_color = Some(color),
-            Opcode::DragAnswerPoint(point) => drag.answer_points.push(point),
             Opcode::DragDistanceTolerance(tolerance) => drag.distance_tolerance = Some(tolerance),
             _ => {}
         }
@@ -726,9 +817,9 @@ fn parse_drag(commands: Vec<Opcode>) -> io::Result<DragPuzzle> {
 }
 
 fn parse_draw_input2(commands: &[Opcode]) -> io::Result<DrawInput2Puzzle> {
+    let mut highest_field_index = None;
     let mut ink_color = None;
     let mut settings = None;
-    let mut highest_field_index = None;
     let mut use_live_board_for_question_intro = false;
 
     for opcode in commands {

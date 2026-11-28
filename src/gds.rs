@@ -3,7 +3,7 @@ use std::{fs, io, path::Path};
 use crate::puzzle::{
     AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, DrawCharacterMode,
     DrawFieldPosition, HandlerKind, MatchPlacement, MatchTarget, MatchTolerance, OddWeightRule,
-    Pitcher, PlaceTargetMarker, PuzzleArt, QueenRule,
+    Pitcher, PlaceTargetMarker, PuzzleArt, QueenRule, SlideGoal, SlideTile, SlideTileKind,
 };
 
 pub struct GdsReader {
@@ -158,28 +158,31 @@ enum Value {
 
 pub enum Opcode {
     Hints(u32),
+    RuleMode(u32),
     MoveLimit(u32),
     Judge(Character),
     Pitcher(Pitcher),
     CutMask(CutMask),
-    CutRuleMode(u32),
     QueensToPlace(u32),
     Handler(HandlerKind),
     PuzzleArt(PuzzleArt),
     DragPiece(DragPiece),
     QueenRule(QueenRule),
+    SlideTile(SlideTile),
+    SlideGoal(SlideGoal),
     CoordinateScale(u32),
+    SlideTileGoalId(u32),
     AllowDiagonalSegments,
     ScaleWeightCount(u32),
     FixedQueen((u32, u32)),
     CutBoardParameter(u32),
+    AnswerPoint((u32, u32)),
     CutSnapPoint((u32, u32)),
     TargetMatch(MatchTarget),
     InkColor((u32, u32, u32)),
     AnswerButton(AnswerButton),
     BlockedRectangle([u32; 4]),
     DragDistanceTolerance(f32),
-    DragAnswerPoint((u32, u32)),
     InitialMatch(MatchPlacement),
     UseLiveBoardForQuestionIntro,
     RiverWolfPosition((u32, u32)),
@@ -257,7 +260,8 @@ impl Opcode {
         match opcode {
             162 => parse!([] => Self::AllowDiagonalSegments),
             246 => parse!([] => Self::UseLiveBoardForQuestionIntro),
-            170 => parse!([Value::Int(mode)] => Self::CutRuleMode(mode)),
+            170 => parse!([Value::Int(mode)] => Self::RuleMode(mode)),
+            178 => parse!([Value::Int(id)] => Self::SlideTileGoalId(id)),
             60 => parse!([Value::Int(count)] => Self::QueensToPlace(count)),
             45 => parse!([Value::Int(count)] => Self::ScaleWeightCount(count)),
             165 => parse!([Value::Int(scale)] => Self::CoordinateScale(scale)),
@@ -272,11 +276,11 @@ impl Opcode {
             137 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverCaptainPosition((x, y))),
             138 => parse!([Value::Int(x), Value::Int(y)] => Self::RiverCabbagePosition((x, y))),
             61 => parse!([Value::Int(column), Value::Int(row)] => Self::FixedQueen((column, row))),
-            102 => parse!(
-                [] => Self::Judge(Character::Layton)
-            ),
             103 => parse!(
                 [] => Self::Judge(Character::Luke)
+            ),
+            102 => parse!(
+                [] => Self::Judge(Character::Layton)
             ),
             28 => parse!(
                 [Value::Int(hints)] => Self::Hints(hints)
@@ -284,17 +288,14 @@ impl Opcode {
             39 => parse!(
                 [Value::Int(moves)] => Self::MoveLimit(moves)
             ),
-            251 => parse!(
-                [Value::Int(index), Value::String(answer)] => Self::DrawFieldAnswer { index, answer }
-            ),
             163 => parse!(
                 [Value::Int(x), Value::Int(y)] => Self::GridOrigin { x, y }
             ),
+            56 => parse!(
+                [Value::Int(x), Value::Int(y)] => Self::AnswerPoint((x, y))
+            ),
             160 => parse!(
                 [Value::Int(x), Value::Int(y)] => Self::CutSnapPoint((x, y))
-            ),
-            56 => parse!(
-                [Value::Int(x), Value::Int(y)] => Self::DragAnswerPoint((x, y))
             ),
             66 => parse!(
                 [Value::Int(r), Value::Int(g), Value::Int(b)] => Self::InkColor((r, g, b))
@@ -307,6 +308,12 @@ impl Opcode {
             ),
             173 => parse!(
                 [Value::Int(r), Value::Int(g), Value::Int(b)] => Self::SecondLineColor((r, g, b))
+            ),
+            251 => parse!(
+                [Value::Int(index), Value::String(answer)] => Self::DrawFieldAnswer { index, answer }
+            ),
+            177 => parse!(
+                [Value::Int(x), Value::Int(y), Value::Int(id)] => Self::SlideGoal(SlideGoal { cell: (x, y), id })
             ),
             40 => parse!(
                 [Value::Int(x1), Value::Int(y1), Value::Int(x2), Value::Int(y2)] => Self::BlockedRectangle([x1, y1, x2, y2])
@@ -352,13 +359,6 @@ impl Opcode {
                     cell: (x, y)
                 }
             ),
-            191 => parse!(
-                [Value::Int(r), Value::Int(g),  Value::Int(b)] => Self::LiquidColor {
-                    r,
-                    g,
-                    b,
-                }
-            ),
             37 => parse!(
                 [
                     Value::Int(x),
@@ -370,6 +370,13 @@ impl Opcode {
                     Value::Int(x),
                     Value::Int(y),
                 ] => Self::AnswerCoinPosition { x, y }
+            ),
+            191 => parse!(
+                [Value::Int(r), Value::Int(g),  Value::Int(b)] => Self::LiquidColor {
+                    r,
+                    g,
+                    b,
+                }
             ),
             43 if values.len() == 3 => parse!(
                 [Value::Int(x), Value::Int(y), Value::Float(angle_degrees)] =>
@@ -463,6 +470,28 @@ impl Opcode {
                     };
 
                     Self::DrawInputSettings { character_mode, field_count }
+                }
+            ),
+            166 => parse!(
+                [Value::Int(x), Value::Int(y), Value::Int(kind), Value::String(animation)] => {
+                    let kind = match kind {
+                        2 => SlideTileKind::Wall,
+                        3 => SlideTileKind::Exit,
+                        4 => SlideTileKind::Movable,
+                        1 => SlideTileKind::Vertical,
+                        0 => SlideTileKind::Horizontal,
+                        _ => return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!("Unknown Slide Puzzle tile kind {kind}"),
+                        )),
+                    };
+                    Self::SlideTile(SlideTile {
+                        kind,
+                        animation,
+                        cell: (x, y),
+                        goal_id: None,
+                        destination_cell: None,
+                    })
                 }
             ),
             _ => Err(io::Error::new(

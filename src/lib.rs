@@ -8,7 +8,7 @@ pub use crate::puzzle::Puzzle;
 
 #[cfg(test)]
 mod tests {
-    use crate::puzzle::{Handler, OddWeightRule};
+    use crate::puzzle::{Handler, SlideTileKind};
 
     use super::*;
     use rstest::rstest;
@@ -62,6 +62,40 @@ mod tests {
     fn properly_parses_scale_puzzles(#[values(11, 29)] puzzle: u32) {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
         assert!(matches!(puzzle.handler, Handler::Scale(_)));
+    }
+
+    #[rstest]
+    fn properly_parses_slide_puzzles(#[values(80, 92, 124, 136, 142, 143)] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::SlidePuzzle(_)));
+    }
+
+    #[test]
+    fn attaches_slide_destinations_to_the_preceding_tile() {
+        let puzzle = Puzzle::open(Path::new("./data/q92_param.gds")).unwrap();
+        let Handler::SlidePuzzle(slide) = puzzle.handler else {
+            panic!("Expected a Slide Puzzle");
+        };
+
+        assert_eq!(slide.tiles[0].destination_cell, Some((4, 0)));
+        assert_eq!(slide.tiles[1].destination_cell, Some((4, 1)));
+        assert_eq!(slide.tiles[8].destination_cell, None);
+    }
+
+    #[test]
+    fn attaches_slide_goal_ids_to_the_preceding_tile() {
+        let puzzle = Puzzle::open(Path::new("./data/q136_param.gds")).unwrap();
+        let Handler::SlidePuzzle(slide) = puzzle.handler else {
+            panic!("Expected a Slide Puzzle");
+        };
+        let wall = &slide.tiles[15];
+
+        assert_eq!(slide.goals[0].cell, (6, 1));
+        assert_eq!(slide.goals[0].id, 1);
+        assert_eq!(slide.tiles[3].goal_id, Some(1));
+        assert_eq!(wall.kind, SlideTileKind::Wall);
+        assert_eq!(wall.cell, (5, 2));
+        assert_eq!(wall.goal_id, Some(1));
     }
 
     #[rstest]
