@@ -39,6 +39,12 @@ mod tests {
     }
 
     #[rstest]
+    fn properly_parses_queen_puzzles(#[values(16, 17, 18, 19, 20)] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::Queen(_)));
+    }
+
+    #[rstest]
     #[case(9)]
     fn properly_parses_coin_puzzles(#[case] puzzle: u32) {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();

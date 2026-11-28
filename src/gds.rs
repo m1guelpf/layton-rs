@@ -3,7 +3,7 @@ use std::{fs, io, path::Path};
 use crate::puzzle::{
     AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, DrawCharacterMode,
     DrawFieldPosition, HandlerKind, MatchPlacement, MatchTarget, MatchTolerance, Pitcher,
-    PlaceTargetMarker, PuzzleArt,
+    PlaceTargetMarker, PuzzleArt, QueenRule,
 };
 
 pub struct GdsReader {
@@ -163,11 +163,14 @@ pub enum Opcode {
     Pitcher(Pitcher),
     CutMask(CutMask),
     CutRuleMode(u32),
+    QueensToPlace(u32),
     Handler(HandlerKind),
     PuzzleArt(PuzzleArt),
     DragPiece(DragPiece),
+    QueenRule(QueenRule),
     CoordinateScale(u32),
     AllowDiagonalSegments,
+    FixedQueen((u32, u32)),
     CutBoardParameter(u32),
     CutSnapPoint((u32, u32)),
     TargetMatch(MatchTarget),
@@ -202,6 +205,10 @@ pub enum Opcode {
     ConnectPair {
         id: u32,
         cell: (u32, u32),
+    },
+    QueenBoard {
+        origin: (u32, u32),
+        size_in_cells: u32,
     },
     DrawInputSettings {
         field_count: u32,
@@ -244,12 +251,11 @@ impl Opcode {
             162 => parse!([] => Self::AllowDiagonalSegments),
             246 => parse!([] => Self::UseLiveBoardForQuestionIntro),
             170 => parse!([Value::Int(mode)] => Self::CutRuleMode(mode)),
+            60 => parse!([Value::Int(count)] => Self::QueensToPlace(count)),
             165 => parse!([Value::Int(scale)] => Self::CoordinateScale(scale)),
             192 => parse!([Value::Int(value)] => Self::CutBoardParameter(value)),
             242 => parse!([Value::Float(tolerance)] => Self::DragDistanceTolerance(tolerance)),
-            251 => parse!(
-                [Value::Int(index), Value::String(answer)] => Self::DrawFieldAnswer { index, answer }
-            ),
+            61 => parse!([Value::Int(column), Value::Int(row)] => Self::FixedQueen((column, row))),
             102 => parse!(
                 [] => Self::Judge(Character::Layton)
             ),
@@ -261,6 +267,9 @@ impl Opcode {
             ),
             39 => parse!(
                 [Value::Int(moves)] => Self::MoveLimit(moves)
+            ),
+            251 => parse!(
+                [Value::Int(index), Value::String(answer)] => Self::DrawFieldAnswer { index, answer }
             ),
             163 => parse!(
                 [Value::Int(x), Value::Int(y)] => Self::GridOrigin { x, y }
@@ -288,6 +297,10 @@ impl Opcode {
             ),
             27 => parse!(
                 [Value::String(name)] => Self::Handler(name.parse().map_err(|()| io::Error::new(io::ErrorKind::InvalidData, format!("Failed to parse Handler from {name}")))?)
+            ),
+            59 => parse!(
+                [Value::Int(x), Value::Int(y), Value::Int(size_in_cells)] =>
+                    Self::QueenBoard { origin: (x, y), size_in_cells }
             ),
             42 => parse!(
                 [Value::Int(x), Value::Int(y), Value::Float(angle_degrees)] =>
@@ -345,8 +358,8 @@ impl Opcode {
             43 if values.len() == 3 => parse!(
                 [Value::Int(x), Value::Int(y), Value::Float(angle_degrees)] =>
                     Self::TargetMatch(MatchTarget {
-                        placement: MatchPlacement { position: (x, y), angle_degrees },
                         tolerance: None,
+                        placement: MatchPlacement { position: (x, y), angle_degrees },
                     })
             ),
             58 => parse!(
@@ -356,6 +369,16 @@ impl Opcode {
                     position: (x, y),
                     target_tenths_of_liter,
                     capacity_tenths_of_liter,
+                })
+            ),
+            62 => parse!(
+                [Value::Int(mode)] => Self::QueenRule(match mode {
+                    1 => QueenRule::CoverBoard,
+                    0 => QueenRule::NonAttacking,
+                    _ => return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("Unknown Queen rule mode {mode}"),
+                    )),
                 })
             ),
             93 => parse!(

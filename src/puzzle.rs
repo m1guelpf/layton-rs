@@ -25,6 +25,7 @@ pub enum Handler {
     Coin(CoinPuzzle),
     Drag(DragPuzzle),
     Match(MatchPuzzle),
+    Queen(QueenPuzzle),
     Connect(ConnectPuzzle),
     OnOff(Vec<OnOffSwitch>),
     DrawInput2(DrawInput2Puzzle),
@@ -39,6 +40,7 @@ pub enum HandlerKind {
     Coin,
     Drag,
     Match,
+    Queen,
     OnOff,
     Connect,
     FreeButton,
@@ -55,6 +57,7 @@ impl FromStr for HandlerKind {
             "Cup" => Ok(Self::Cup),
             "Coin" => Ok(Self::Coin),
             "Match" => Ok(Self::Match),
+            "Queen" => Ok(Self::Queen),
             "On Off" => Ok(Self::OnOff),
             "Cut Puzzle" => Ok(Self::Cut),
             "Connect" => Ok(Self::Connect),
@@ -101,6 +104,22 @@ pub struct PlaceTargetMarker {
     pub sprite: String,
     pub distance_tolerance: f32,
     pub answer_point: (u32, u32),
+}
+
+#[derive(Debug)]
+pub struct QueenPuzzle {
+    pub rule: QueenRule,
+    pub queens_to_place: u32,
+    pub board_origin: (u32, u32),
+    pub board_size_in_cells: u32,
+    pub fixed_queens: Vec<(u32, u32)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueenRule {
+    /// Each queen must be safe. Each empty square must be under attack.
+    CoverBoard,
+    NonAttacking,
 }
 
 #[derive(Debug)]
@@ -271,6 +290,7 @@ impl Puzzle {
             Some(HandlerKind::Coin) => Handler::Coin(parse_coin(commands)?),
             Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
             Some(HandlerKind::Match) => Handler::Match(parse_match(commands)?),
+            Some(HandlerKind::Queen) => Handler::Queen(parse_queen(commands)?),
             Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
             Some(HandlerKind::OnOff) => Handler::OnOff(parse_on_off(commands)),
             Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
@@ -322,6 +342,43 @@ fn parse_place_target(commands: Vec<Opcode>) -> Vec<PlaceTargetMarker> {
             _ => None,
         })
         .collect()
+}
+
+fn parse_queen(commands: Vec<Opcode>) -> io::Result<QueenPuzzle> {
+    let mut rule = None;
+    let mut queens_to_place = None;
+    let mut board = None;
+    let mut fixed_queens = Vec::new();
+
+    for opcode in commands {
+        match opcode {
+            Opcode::QueenRule(value) => rule = Some(value),
+            Opcode::FixedQueen(cell) => fixed_queens.push(cell),
+            Opcode::QueensToPlace(count) => queens_to_place = Some(count),
+            Opcode::QueenBoard {
+                origin,
+                size_in_cells,
+            } => board = Some((origin, size_in_cells)),
+            _ => {}
+        }
+    }
+
+    let (Some((board_origin, board_size_in_cells)), Some(queens_to_place), Some(rule)) =
+        (board, queens_to_place, rule)
+    else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Missing required Queen puzzle data",
+        ));
+    };
+
+    Ok(QueenPuzzle {
+        rule,
+        board_origin,
+        fixed_queens,
+        queens_to_place,
+        board_size_in_cells,
+    })
 }
 
 fn parse_match(commands: Vec<Opcode>) -> io::Result<MatchPuzzle> {
