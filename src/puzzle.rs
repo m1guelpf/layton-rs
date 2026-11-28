@@ -26,6 +26,7 @@ pub enum Handler {
     Drag(DragPuzzle),
     Match(MatchPuzzle),
     Connect(ConnectPuzzle),
+    OnOff(Vec<OnOffSwitch>),
     DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
 }
@@ -37,6 +38,7 @@ pub enum HandlerKind {
     Coin,
     Drag,
     Match,
+    OnOff,
     Connect,
     FreeButton,
     DrawInput2,
@@ -51,6 +53,7 @@ impl FromStr for HandlerKind {
             "Cup" => Ok(Self::Cup),
             "Coin" => Ok(Self::Coin),
             "Match" => Ok(Self::Match),
+            "On Off" => Ok(Self::OnOff),
             "Cut Puzzle" => Ok(Self::Cut),
             "Connect" => Ok(Self::Connect),
             "Drag Puzzle" => Ok(Self::Drag),
@@ -80,6 +83,14 @@ pub struct AnswerButton {
     pub y: u32,
     pub sprite: String,
     pub is_correct: bool,
+}
+
+#[derive(Debug)]
+pub struct OnOffSwitch {
+    pub x: u32,
+    pub y: u32,
+    pub sprite: String,
+    pub required_on: bool,
 }
 
 #[derive(Debug)]
@@ -251,8 +262,11 @@ impl Puzzle {
             Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
             Some(HandlerKind::Match) => Handler::Match(parse_match(commands)?),
             Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
-            Some(HandlerKind::FreeButton) => Handler::FreeButton(parse_free_button(commands)),
+            Some(HandlerKind::OnOff) => Handler::OnOff(parse_on_off(commands)),
             Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
+            Some(HandlerKind::FreeButton) => {
+                Handler::FreeButton(answer_buttons(commands).collect())
+            }
             None => {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -271,12 +285,20 @@ impl Puzzle {
     }
 }
 
-fn parse_free_button(commands: Vec<Opcode>) -> Vec<AnswerButton> {
-    commands
-        .into_iter()
-        .filter_map(|opcode| match opcode {
-            Opcode::AnswerButton(button) => Some(button),
-            _ => None,
+fn answer_buttons(commands: Vec<Opcode>) -> impl Iterator<Item = AnswerButton> {
+    commands.into_iter().filter_map(|opcode| match opcode {
+        Opcode::AnswerButton(button) => Some(button),
+        _ => None,
+    })
+}
+
+fn parse_on_off(commands: Vec<Opcode>) -> Vec<OnOffSwitch> {
+    answer_buttons(commands)
+        .map(|button| OnOffSwitch {
+            x: button.x,
+            y: button.y,
+            sprite: button.sprite,
+            required_on: button.is_correct,
         })
         .collect()
 }
