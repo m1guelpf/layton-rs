@@ -23,6 +23,7 @@ pub enum Handler {
     Cut(CutPuzzle),
     Coin(CoinPuzzle),
     Drag(DragPuzzle),
+    Match(MatchPuzzle),
     Connect(ConnectPuzzle),
     DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
@@ -34,6 +35,7 @@ pub enum HandlerKind {
     Cup,
     Coin,
     Drag,
+    Match,
     Connect,
     FreeButton,
     DrawInput2,
@@ -46,6 +48,7 @@ impl FromStr for HandlerKind {
         match value {
             "Cup" => Ok(Self::Cup),
             "Coin" => Ok(Self::Coin),
+            "Match" => Ok(Self::Match),
             "Cut Puzzle" => Ok(Self::Cut),
             "Connect" => Ok(Self::Connect),
             "Drag Puzzle" => Ok(Self::Drag),
@@ -172,6 +175,31 @@ pub struct DrawField {
 }
 
 #[derive(Debug)]
+pub struct MatchPuzzle {
+    pub move_limit: u32,
+    pub target_matches: Vec<MatchTarget>,
+    pub initial_matches: Vec<MatchPlacement>,
+}
+
+#[derive(Debug)]
+pub struct MatchPlacement {
+    pub angle_degrees: f32,
+    pub position: (u32, u32),
+}
+
+#[derive(Debug)]
+pub struct MatchTarget {
+    pub placement: MatchPlacement,
+    pub tolerance: Option<MatchTolerance>,
+}
+
+#[derive(Debug)]
+pub struct MatchTolerance {
+    pub distance: f32,
+    pub angle_degrees: f32,
+}
+
+#[derive(Debug)]
 pub struct Pitcher {
     pub variant: u32,
     pub sprite: String,
@@ -217,6 +245,7 @@ impl Puzzle {
             Some(HandlerKind::Cut) => Handler::Cut(parse_cut(commands)?),
             Some(HandlerKind::Coin) => Handler::Coin(parse_coin(commands)?),
             Some(HandlerKind::Drag) => Handler::Drag(parse_drag(commands)?),
+            Some(HandlerKind::Match) => Handler::Match(parse_match(commands)?),
             Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
             Some(HandlerKind::FreeButton) => Handler::FreeButton(parse_free_button(commands)),
             Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
@@ -247,6 +276,37 @@ fn parse_free_button(commands: Vec<Opcode>) -> Vec<AnswerButton> {
             _ => None,
         })
         .collect()
+}
+
+fn parse_match(commands: Vec<Opcode>) -> io::Result<MatchPuzzle> {
+    let mut move_limit = None;
+    let mut target_matches = Vec::new();
+    let mut initial_matches = Vec::new();
+
+    for opcode in commands {
+        match opcode {
+            Opcode::MoveLimit(limit) => move_limit = Some(limit),
+            Opcode::TargetMatch(target) => target_matches.push(target),
+            Opcode::InitialMatch(placement) => initial_matches.push(placement),
+            _ => {}
+        }
+    }
+
+    if let Some(move_limit) = move_limit
+        && !initial_matches.is_empty()
+        && !target_matches.is_empty()
+    {
+        return Ok(MatchPuzzle {
+            move_limit,
+            target_matches,
+            initial_matches,
+        });
+    }
+
+    Err(io::Error::new(
+        io::ErrorKind::InvalidData,
+        "A Match puzzle requires a move limit and both match layouts",
+    ))
 }
 
 fn parse_coin(commands: Vec<Opcode>) -> io::Result<CoinPuzzle> {

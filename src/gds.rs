@@ -2,7 +2,8 @@ use std::{fs, io, path::Path};
 
 use crate::puzzle::{
     AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, DrawCharacterMode,
-    DrawFieldPosition, HandlerKind, Pitcher, PuzzleArt,
+    DrawFieldPosition, HandlerKind, MatchPlacement, MatchTarget, MatchTolerance, Pitcher,
+    PuzzleArt,
 };
 
 pub struct GdsReader {
@@ -169,11 +170,13 @@ pub enum Opcode {
     AllowDiagonalSegments,
     CutBoardParameter(u32),
     CutSnapPoint((u32, u32)),
+    TargetMatch(MatchTarget),
     InkColor((u32, u32, u32)),
     AnswerButton(AnswerButton),
     BlockedRectangle([u32; 4]),
     DragDistanceTolerance(f32),
     DragAnswerPoint((u32, u32)),
+    InitialMatch(MatchPlacement),
     UseLiveBoardForQuestionIntro,
     FirstLineColor((u32, u32, u32)),
     SecondLineColor((u32, u32, u32)),
@@ -220,6 +223,7 @@ pub enum Opcode {
 }
 
 impl Opcode {
+    #[allow(clippy::too_many_lines)]
     fn build(opcode: u16, values: Vec<Value>) -> io::Result<Self> {
         macro_rules! parse {
             ([$($pattern:pat),* $(,)?] => $result:expr) => {{
@@ -284,6 +288,10 @@ impl Opcode {
             27 => parse!(
                 [Value::String(name)] => Self::Handler(name.parse().map_err(|()| io::Error::new(io::ErrorKind::InvalidData, format!("Failed to parse Handler from {name}")))?)
             ),
+            42 => parse!(
+                [Value::Int(x), Value::Int(y), Value::Float(angle_degrees)] =>
+                    Self::InitialMatch(MatchPlacement { position: (x, y), angle_degrees })
+            ),
             108 => parse!(
                 [Value::Int(x), Value::Int(y), Value::String(sprite), Value::String(animation)] =>
                     Self::DragPiece(DragPiece { start: (x, y), sprite, animation })
@@ -333,6 +341,13 @@ impl Opcode {
                     Value::Int(y),
                 ] => Self::AnswerCoinPosition { x, y }
             ),
+            43 if values.len() == 3 => parse!(
+                [Value::Int(x), Value::Int(y), Value::Float(angle_degrees)] =>
+                    Self::TargetMatch(MatchTarget {
+                        placement: MatchPlacement { position: (x, y), angle_degrees },
+                        tolerance: None,
+                    })
+            ),
             58 => parse!(
                 [Value::String(sprite), Value::Int(x), Value::Int(y), Value::Int(variant), Value::Int(capacity_tenths_of_liter), Value::Int(target_tenths_of_liter)] => Self::Pitcher(Pitcher {
                     sprite,
@@ -354,6 +369,18 @@ impl Opcode {
                     y,
                     sprite,
                     is_correct: is_correct != 0,
+                })
+            ),
+            43 => parse!(
+                [
+                    Value::Int(x),
+                    Value::Int(y),
+                    Value::Float(angle_degrees),
+                    Value::Float(distance),
+                    Value::Float(tolerance_degrees),
+                ] => Self::TargetMatch(MatchTarget {
+                    placement: MatchPlacement { position: (x, y), angle_degrees },
+                    tolerance: Some(MatchTolerance { distance, angle_degrees: tolerance_degrees }),
                 })
             ),
             250 => parse!(

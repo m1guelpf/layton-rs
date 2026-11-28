@@ -60,6 +60,12 @@ mod tests {
     }
 
     #[rstest]
+    fn properly_parses_match_puzzles(#[values(1, 25, 113, 114, 117, 118, 119)] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::Match(_)));
+    }
+
+    #[rstest]
     fn properly_parses_draw_input2_presets(
         #[values(
             2, 3, 5, 7, 8, 31, 33, 38, 39, 41, 45, 47, 48, 49, 52, 53, 54, 55, 57, 59, 61, 62, 64,
