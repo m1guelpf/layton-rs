@@ -32,6 +32,13 @@ mod tests {
     }
 
     #[rstest]
+    #[case(27)]
+    fn properly_parses_place_target(#[case] puzzle: u32) {
+        let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
+        assert!(matches!(puzzle.handler, Handler::PlaceTarget(_)));
+    }
+
+    #[rstest]
     #[case(9)]
     fn properly_parses_coin_puzzles(#[case] puzzle: u32) {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();

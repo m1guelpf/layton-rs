@@ -29,6 +29,7 @@ pub enum Handler {
     OnOff(Vec<OnOffSwitch>),
     DrawInput2(DrawInput2Puzzle),
     FreeButton(Vec<AnswerButton>),
+    PlaceTarget(Vec<PlaceTargetMarker>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +43,7 @@ pub enum HandlerKind {
     Connect,
     FreeButton,
     DrawInput2,
+    PlaceTarget,
     MatchTutorial,
 }
 
@@ -59,6 +61,7 @@ impl FromStr for HandlerKind {
             "Drag Puzzle" => Ok(Self::Drag),
             "Free Button" => Ok(Self::FreeButton),
             "Draw Input2" => Ok(Self::DrawInput2),
+            "Place Target" => Ok(Self::PlaceTarget),
             "Match Tutorial" => Ok(Self::MatchTutorial),
             _ => Err(()),
         }
@@ -91,6 +94,13 @@ pub struct OnOffSwitch {
     pub y: u32,
     pub sprite: String,
     pub required_on: bool,
+}
+
+#[derive(Debug)]
+pub struct PlaceTargetMarker {
+    pub sprite: String,
+    pub distance_tolerance: f32,
+    pub answer_point: (u32, u32),
 }
 
 #[derive(Debug)]
@@ -264,6 +274,7 @@ impl Puzzle {
             Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
             Some(HandlerKind::OnOff) => Handler::OnOff(parse_on_off(commands)),
             Some(HandlerKind::DrawInput2) => Handler::DrawInput2(parse_draw_input2(&commands)?),
+            Some(HandlerKind::PlaceTarget) => Handler::PlaceTarget(parse_place_target(commands)),
             Some(HandlerKind::FreeButton) => {
                 Handler::FreeButton(answer_buttons(commands).collect())
             }
@@ -299,6 +310,16 @@ fn parse_on_off(commands: Vec<Opcode>) -> Vec<OnOffSwitch> {
             y: button.y,
             sprite: button.sprite,
             required_on: button.is_correct,
+        })
+        .collect()
+}
+
+fn parse_place_target(commands: Vec<Opcode>) -> Vec<PlaceTargetMarker> {
+    commands
+        .into_iter()
+        .filter_map(|opcode| match opcode {
+            Opcode::PlaceTargetMarker(marker) => Some(marker),
+            _ => None,
         })
         .collect()
 }

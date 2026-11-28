@@ -3,7 +3,7 @@ use std::{fs, io, path::Path};
 use crate::puzzle::{
     AnswerButton, Character, CorrectAnswerArt, CutMask, DragPiece, DrawCharacterMode,
     DrawFieldPosition, HandlerKind, MatchPlacement, MatchTarget, MatchTolerance, Pitcher,
-    PuzzleArt,
+    PlaceTargetMarker, PuzzleArt,
 };
 
 pub struct GdsReader {
@@ -182,6 +182,7 @@ pub enum Opcode {
     SecondLineColor((u32, u32, u32)),
     CutAnswerSegment([(u32, u32); 2]),
     CorrectAnswerArt(CorrectAnswerArt),
+    PlaceTargetMarker(PlaceTargetMarker),
     GridOrigin {
         x: u32,
         y: u32,
@@ -369,6 +370,19 @@ impl Opcode {
                     y,
                     sprite,
                     is_correct: is_correct != 0,
+                })
+            ),
+            94 => parse!(
+                [
+                    Value::Int(x),
+                    Value::Int(y),
+                    Value::String(sprite),
+                    Value::Float(distance_tolerance),
+                    Value::Int(_),
+                ] => Self::PlaceTargetMarker(PlaceTargetMarker {
+                    sprite,
+                    distance_tolerance,
+                    answer_point: (x, y),
                 })
             ),
             43 => parse!(
