@@ -1,6 +1,8 @@
 use std::{fs, io, path::Path};
 
-use crate::puzzle::{Character, CorrectAnswerArt, HandlerKind, Pitcher, PuzzleArt};
+use crate::puzzle::{
+    AnswerButton, Character, CorrectAnswerArt, CutMask, HandlerKind, Pitcher, PuzzleArt,
+};
 
 pub struct GdsReader {
     data: Vec<u8>,
@@ -31,6 +33,7 @@ impl GdsReader {
             .get(0..4)
             .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "truncated GDS data"))?;
         let length = u32::from_le_bytes(length.try_into().unwrap()) as usize;
+
         if length + 4 != self.data.len() {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid length"));
         }
@@ -39,8 +42,14 @@ impl GdsReader {
     }
 
     pub fn next_opcode(&mut self) -> io::Result<Option<Opcode>> {
-        let opcode = match self.next_value()? {
+        let opcode = match self.next_item()? {
             Item::Opcode(opcode) => opcode,
+            Item::Value(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Expected a command or the GDS end marker",
+                ));
+            }
             Item::Eof => {
                 if self.len() != 0 {
                     return Err(io::Error::new(
@@ -50,27 +59,24 @@ impl GdsReader {
                 }
                 return Ok(None);
             }
-            Item::Value(_) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "Expected a command or the GDS end marker",
-                ));
-            }
         };
 
         let mut values = Vec::new();
 
-        while let Some(value) = self.next_value_if(|next| match next {
-            Item::Value(value) => Ok(value),
-            other => Err(other),
-        })? {
-            values.push(value);
+        loop {
+            match self.next_item()? {
+                Item::Value(value) => values.push(value),
+                next => {
+                    self.peeked = Some(next);
+                    break;
+                }
+            }
         }
 
         Ok(Some(Opcode::build(opcode, values)?))
     }
 
-    fn next_value(&mut self) -> io::Result<Item> {
+    fn next_item(&mut self) -> io::Result<Item> {
         if let Some(peeked) = self.peeked.take() {
             return Ok(peeked);
         }
@@ -113,24 +119,10 @@ impl GdsReader {
         }
     }
 
-    fn next_value_if<T>(
-        &mut self,
-        extract: impl FnOnce(Item) -> Result<T, Item>,
-    ) -> io::Result<Option<T>> {
-        let next = self.next_value()?;
-
-        match extract(next) {
-            Ok(value) => Ok(Some(value)),
-            Err(next) => {
-                self.peeked = Some(next);
-                Ok(None)
-            }
-        }
-    }
-
     fn read_bytes<const N: usize>(&mut self) -> io::Result<[u8; N]> {
         let mut bytes = [0; N];
         let end = self.position + N;
+
         if end > self.data.len() {
             return Err(io::Error::new(
                 io::ErrorKind::UnexpectedEof,
@@ -148,8 +140,8 @@ impl GdsReader {
 #[derive(Debug, PartialEq, Eq)]
 enum Item {
     Eof,
-    Value(Value),
     Opcode(u16),
+    Value(Value),
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -163,51 +155,35 @@ pub enum Opcode {
     MoveLimit(u32),
     Judge(Character),
     Pitcher(Pitcher),
+    CutMask(CutMask),
+    CutRuleMode(u32),
     PuzzleArt(PuzzleArt),
     Handler(HandlerKind),
+    CoordinateScale(u32),
+    AllowDiagonalSegments,
+    CutBoardParameter(u32),
+    CutSnapPoint((u32, u32)),
+    InkColor((u32, u32, u32)),
+    AnswerButton(AnswerButton),
     BlockedRectangle([u32; 4]),
+    UseLiveBoardForQuestionIntro,
+    GridOrigin { x: u32, y: u32 },
+    FirstLineColor((u32, u32, u32)),
+    SecondLineColor((u32, u32, u32)),
+    CutAnswerSegment([(u32, u32); 2]),
     CorrectAnswerArt(CorrectAnswerArt),
-    ConnectPair {
-        id: u32,
-        cell: (u32, u32),
-    },
-    GridOrigin {
-        x: u32,
-        y: u32,
-    },
-    BoardSize {
-        width: u32,
-        height: u32,
-    },
-    InitialCoinPosition {
-        x: u32,
-        y: u32,
-    },
-    AnswerCoinPosition {
-        x: u32,
-        y: u32,
-    },
-    LiquidColor {
-        r: u32,
-        g: u32,
-        b: u32,
-    },
-    AnswerButton {
-        x: u32,
-        y: u32,
-        sprite: String,
-        is_correct: bool,
-    },
+    BoardSize { width: u32, height: u32 },
+    AnswerCoinPosition { x: u32, y: u32 },
+    LiquidColor { r: u32, g: u32, b: u32 },
+    InitialCoinPosition { x: u32, y: u32 },
+    ConnectPair { id: u32, cell: (u32, u32) },
 }
 
 impl Opcode {
     fn build(opcode: u16, values: Vec<Value>) -> io::Result<Self> {
         macro_rules! parse {
             ([$($pattern:pat),* $(,)?] => $result:expr) => {{
-                let values: Result<
-                    [Value; { (&[$(stringify!($pattern)),*] as &[&str]).len() }],
-                    _,
-                > = values.try_into();
+                let values: Result<[Value; _], _> = values.try_into();
 
                 match values {
                     Ok([$($pattern),*]) => Ok($result),
@@ -220,26 +196,60 @@ impl Opcode {
         }
 
         match opcode {
+            162 => parse!([] => Self::AllowDiagonalSegments),
+            246 => parse!([] => Self::UseLiveBoardForQuestionIntro),
+            170 => parse!([Value::Int(mode)] => Self::CutRuleMode(mode)),
+            165 => parse!([Value::Int(scale)] => Self::CoordinateScale(scale)),
+            192 => parse!([Value::Int(value)] => Self::CutBoardParameter(value)),
             102 => parse!(
                 [] => Self::Judge(Character::Layton)
             ),
             103 => parse!(
                 [] => Self::Judge(Character::Luke)
             ),
-            163 => parse!(
-                [Value::Int(x), Value::Int(y)] => Self::GridOrigin { x, y }
-            ),
-            164 => parse!(
-                [Value::Int(width), Value::Int(height)] => Self::BoardSize { width, height }
-            ),
-            27 => parse!(
-                [Value::String(name)] => Self::Handler(name.parse().map_err(|()| io::Error::new(io::ErrorKind::InvalidData, format!("Failed to parse Handler from {name}")))?)
-            ),
             28 => parse!(
                 [Value::Int(hints)] => Self::Hints(hints)
             ),
             39 => parse!(
                 [Value::Int(moves)] => Self::MoveLimit(moves)
+            ),
+            163 => parse!(
+                [Value::Int(x), Value::Int(y)] => Self::GridOrigin { x, y }
+            ),
+            160 => parse!(
+                [Value::Int(x), Value::Int(y)] => Self::CutSnapPoint((x, y))
+            ),
+            66 => parse!(
+                [Value::Int(r), Value::Int(g), Value::Int(b)] => Self::InkColor((r, g, b))
+            ),
+            164 => parse!(
+                [Value::Int(width), Value::Int(height)] => Self::BoardSize { width, height }
+            ),
+            172 => parse!(
+                [Value::Int(r), Value::Int(g), Value::Int(b)] => Self::FirstLineColor((r, g, b))
+            ),
+            173 => parse!(
+                [Value::Int(r), Value::Int(g), Value::Int(b)] => Self::SecondLineColor((r, g, b))
+            ),
+            40 => parse!(
+                [Value::Int(x1), Value::Int(y1), Value::Int(x2), Value::Int(y2)] => Self::BlockedRectangle([x1, y1, x2, y2])
+            ),
+            27 => parse!(
+                [Value::String(name)] => Self::Handler(name.parse().map_err(|()| io::Error::new(io::ErrorKind::InvalidData, format!("Failed to parse Handler from {name}")))?)
+            ),
+            159 => parse!(
+                [Value::Int(x1), Value::Int(y1), Value::Int(x2), Value::Int(y2), Value::Int(code)] =>
+                    Self::CutMask(CutMask { from: (x1, y1), to: (x2, y2), code })
+            ),
+            161 => parse!(
+                [Value::Int(x1), Value::Int(y1), Value::Int(x2), Value::Int(y2)] =>
+                    Self::CutAnswerSegment([(x1, y1), (x2, y2)])
+            ),
+            41 => parse!(
+                [Value::Int(x), Value::Int(y),  Value::Int(id)] => Self::ConnectPair {
+                    id,
+                    cell: (x, y)
+                }
             ),
             191 => parse!(
                 [Value::Int(r), Value::Int(g),  Value::Int(b)] => Self::LiquidColor {
@@ -256,15 +266,6 @@ impl Opcode {
                     target_tenths_of_liter,
                     capacity_tenths_of_liter,
                 })
-            ),
-            41 => parse!(
-                [Value::Int(x), Value::Int(y),  Value::Int(id)] => Self::ConnectPair {
-                    id,
-                    cell: (x, y)
-                }
-            ),
-            40 => parse!(
-                [Value::Int(x1), Value::Int(y1), Value::Int(x2), Value::Int(y2)] => Self::BlockedRectangle([x1, y1, x2, y2])
             ),
             11 => parse!(
                 [Value::String(asset), Value::Int(background_layer)] => Self::PuzzleArt(PuzzleArt {
@@ -297,12 +298,12 @@ impl Opcode {
                     Value::String(sprite),
                     Value::Int(is_correct),
                     Value::Int(_),
-                ] => Self::AnswerButton {
+                ] => Self::AnswerButton(AnswerButton {
                     x,
                     y,
                     sprite,
                     is_correct: is_correct != 0,
-                }
+                })
             ),
             _ => Err(io::Error::new(
                 io::ErrorKind::InvalidData,

@@ -49,7 +49,6 @@ mod tests {
         #[values(6, 77, 78, 79, 81, 84, 86, 88, 97, 101, 120)] puzzle: u32,
     ) {
         let puzzle = Puzzle::open(Path::new(&format!("./data/q{puzzle}_param.gds"))).unwrap();
-        dbg!(&puzzle);
-        assert!(matches!(puzzle.handler, Handler::Cup(_)));
+        assert!(matches!(puzzle.handler, Handler::Cut(_)));
     }
 }

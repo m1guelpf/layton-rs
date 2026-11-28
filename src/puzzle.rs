@@ -20,6 +20,7 @@ pub enum Character {
 #[derive(Debug)]
 pub enum Handler {
     Cup(CupPuzzle),
+    Cut(CutPuzzle),
     Coin(CoinPuzzle),
     Connect(ConnectPuzzle),
     FreeButton(Vec<AnswerButton>),
@@ -27,6 +28,7 @@ pub enum Handler {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandlerKind {
+    Cut,
     Cup,
     Coin,
     Connect,
@@ -41,6 +43,7 @@ impl FromStr for HandlerKind {
             "Cup" => Ok(Self::Cup),
             "Coin" => Ok(Self::Coin),
             "Connect" => Ok(Self::Connect),
+            "Cut Puzzle" => Ok(Self::Cut),
             "Free Button" => Ok(Self::FreeButton),
             _ => Err(()),
         }
@@ -94,6 +97,31 @@ pub struct CupPuzzle {
 }
 
 #[derive(Debug)]
+pub struct CutPuzzle {
+    pub rule_mode: u32,
+    pub masks: Vec<CutMask>,
+    pub board_size: (u32, u32),
+    pub move_limit: Option<u32>,
+    pub board_origin: (u32, u32),
+    pub snap_points: Vec<(u32, u32)>,
+    pub board_parameter: Option<u32>,
+    pub coordinate_scale: Option<u32>,
+    pub allow_diagonal_segments: bool,
+    pub ink_color: Option<(u32, u32, u32)>,
+    pub answer_segments: Vec<[(u32, u32); 2]>,
+    pub use_live_board_for_question_intro: bool,
+    pub first_line_color: Option<(u32, u32, u32)>,
+    pub second_line_color: Option<(u32, u32, u32)>,
+}
+
+#[derive(Debug)]
+pub struct CutMask {
+    pub code: u32,
+    pub to: (u32, u32),
+    pub from: (u32, u32),
+}
+
+#[derive(Debug)]
 pub struct Pitcher {
     pub variant: u32,
     pub sprite: String,
@@ -107,9 +135,9 @@ impl Puzzle {
         let mut reader = GdsReader::open(path)?;
 
         let mut hints = None;
-        let mut commands = Vec::new();
         let mut judge = None;
         let mut name = None;
+        let mut commands = Vec::new();
         let mut puzzle_art = None;
         let mut correct_answer_art = None;
 
@@ -136,6 +164,7 @@ impl Puzzle {
 
         let handler = match name {
             Some(HandlerKind::Cup) => Handler::Cup(parse_cup(commands)?),
+            Some(HandlerKind::Cut) => Handler::Cut(parse_cut(commands)?),
             Some(HandlerKind::Coin) => Handler::Coin(parse_coin(commands)?),
             Some(HandlerKind::Connect) => Handler::Connect(parse_connect(commands)?),
             Some(HandlerKind::FreeButton) => Handler::FreeButton(parse_free_button(commands)),
@@ -159,29 +188,13 @@ impl Puzzle {
 }
 
 fn parse_free_button(commands: Vec<Opcode>) -> Vec<AnswerButton> {
-    let answer_buttons = commands
+    commands
         .into_iter()
-        .filter_map(|opcode| {
-            if let Opcode::AnswerButton {
-                x,
-                y,
-                sprite,
-                is_correct,
-            } = opcode
-            {
-                Some(AnswerButton {
-                    x,
-                    y,
-                    sprite,
-                    is_correct,
-                })
-            } else {
-                None
-            }
+        .filter_map(|opcode| match opcode {
+            Opcode::AnswerButton(button) => Some(button),
+            _ => None,
         })
-        .collect::<Vec<_>>();
-
-    answer_buttons
+        .collect()
 }
 
 fn parse_coin(commands: Vec<Opcode>) -> io::Result<CoinPuzzle> {
@@ -301,4 +314,64 @@ fn parse_connect(commands: Vec<Opcode>) -> io::Result<ConnectPuzzle> {
         grid_origin,
         blocked_rectangles,
     })
+}
+
+fn parse_cut(commands: Vec<Opcode>) -> io::Result<CutPuzzle> {
+    let mut rule_mode = None;
+    let mut board_size = None;
+    let mut board_origin = None;
+
+    for opcode in &commands {
+        match opcode {
+            Opcode::CutRuleMode(mode) => rule_mode = Some(*mode),
+            Opcode::GridOrigin { x, y } => board_origin = Some((*x, *y)),
+            Opcode::BoardSize { width, height } => board_size = Some((*width, *height)),
+            _ => {}
+        }
+    }
+
+    let (Some(board_origin), Some(board_size), Some(rule_mode)) =
+        (board_origin, board_size, rule_mode)
+    else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "The Cut Puzzle requires a board origin, a board size, and a rule mode",
+        ));
+    };
+
+    let mut cut = CutPuzzle {
+        rule_mode,
+        board_size,
+        board_origin,
+        ink_color: None,
+        move_limit: None,
+        masks: Vec::new(),
+        board_parameter: None,
+        coordinate_scale: None,
+        first_line_color: None,
+        snap_points: Vec::new(),
+        second_line_color: None,
+        answer_segments: Vec::new(),
+        allow_diagonal_segments: false,
+        use_live_board_for_question_intro: false,
+    };
+
+    for opcode in commands {
+        match opcode {
+            Opcode::CutMask(mask) => cut.masks.push(mask),
+            Opcode::MoveLimit(limit) => cut.move_limit = Some(limit),
+            Opcode::AllowDiagonalSegments => cut.allow_diagonal_segments = true,
+            Opcode::CutSnapPoint(point) => cut.snap_points.push(point),
+            Opcode::InkColor(color) => cut.ink_color = Some(color),
+            Opcode::CoordinateScale(scale) => cut.coordinate_scale = Some(scale),
+            Opcode::CutBoardParameter(value) => cut.board_parameter = Some(value),
+            Opcode::FirstLineColor(color) => cut.first_line_color = Some(color),
+            Opcode::UseLiveBoardForQuestionIntro => cut.use_live_board_for_question_intro = true,
+            Opcode::SecondLineColor(color) => cut.second_line_color = Some(color),
+            Opcode::CutAnswerSegment(segment) => cut.answer_segments.push(segment),
+            _ => {}
+        }
+    }
+
+    Ok(cut)
 }
