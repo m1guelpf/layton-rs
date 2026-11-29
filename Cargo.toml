@@ -1,9 +1,26 @@
 [package]
-name = "puzzleton"
-version = "0.1.0"
+license = "MIT"
+name = "layton"
 edition = "2024"
+version = "0.1.0"
+readme = "README.md"
+keywords = ["gds", "parser", "puzzle", "layton"]
+authors = ["Miguel Piedrafita <rust@miguel.build>"]
+repository = "https://github.com/m1guelpf/layton-rs"
+categories = ["parser-implementations", "game-engines"]
+description = "GDS parser for Professor Layton and the Curious Village puzzles"
+
+[features]
+serde = ["dep:serde"]
+
+[[example]]
+name = "cli"
+required-features = ["serde"]
 
 [dependencies]
+serde = { version = "1.0", optional = true, features = ["derive"] }
 
 [dev-dependencies]
 rstest = "0.29.0"
+serde_json = "1.0.154"
+clap = { version = "4.6.10", features = ["derive"] }

@@ -1,8 +1,8 @@
-#![warn(clippy::all, clippy::pedantic, clippy::nursery)]
+#![warn(clippy::all, clippy::pedantic, clippy::nursery, clippy::cargo)]
 #![allow(clippy::inconsistent_struct_constructor)]
 
 mod gds;
-mod puzzle;
+pub mod puzzle;
 
 pub use crate::puzzle::Puzzle;
 

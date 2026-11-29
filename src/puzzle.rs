@@ -2,7 +2,8 @@ use std::{collections::HashMap, io, str::FromStr};
 
 use crate::gds::{GdsReader, Opcode};
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Puzzle {
     pub handler: Handler,
     pub hints: Option<u32>,
@@ -12,12 +13,19 @@ pub struct Puzzle {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "lowercase"))]
 pub enum Character {
     Luke,
     Layton,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(
+    feature = "serde",
+    serde(tag = "type", content = "data", rename_all = "lowercase")
+)]
 pub enum Handler {
     MatchTutorial,
     Cup(CupPuzzle),
@@ -42,7 +50,7 @@ pub enum Handler {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HandlerKind {
+pub(crate) enum HandlerKind {
     Cut,
     Cup,
     Coin,
@@ -95,19 +103,22 @@ impl FromStr for HandlerKind {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PuzzleArt {
     pub asset: String,
     pub background_layer: u32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CorrectAnswerArt {
     pub puzzle_id: u32,
     pub is_localized: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AnswerButton {
     pub x: u32,
     pub y: u32,
@@ -115,7 +126,8 @@ pub struct AnswerButton {
     pub is_correct: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct OnOffSwitch {
     pub x: u32,
     pub y: u32,
@@ -123,14 +135,16 @@ pub struct OnOffSwitch {
     pub required_on: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PlaceTargetMarker {
     pub sprite: String,
     pub distance_tolerance: f32,
     pub answer_point: (u32, u32),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct QueenPuzzle {
     pub rule: QueenRule,
     pub queens_to_place: u32,
@@ -140,19 +154,23 @@ pub struct QueenPuzzle {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum QueenRule {
     /// Each queen must be safe. Each empty square must be under attack.
     CoverBoard,
     NonAttacking,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RiverCrossPuzzle {
     pub wolf_positions: Vec<(u32, u32)>,
     pub chick_positions: Vec<(u32, u32)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RiverCross2Puzzle {
     pub wolf_positions: Vec<(u32, u32)>,
     pub sheep_positions: Vec<(u32, u32)>,
@@ -160,7 +178,8 @@ pub struct RiverCross2Puzzle {
     pub cabbage_positions: Vec<(u32, u32)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ScalePuzzle {
     pub weight_count: u32,
     pub weighing_limit: Option<u32>,
@@ -168,13 +187,15 @@ pub struct ScalePuzzle {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum OddWeightRule {
     Lighter,
     Heavier,
     LighterOrHeavier,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SlidePuzzle {
     pub cell_size: u32,
     pub goals: Vec<SlideGoal>,
@@ -185,7 +206,8 @@ pub struct SlidePuzzle {
     pub use_live_board_for_question_intro: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SlideTile {
     pub cell: (u32, u32),
     pub animation: String,
@@ -195,6 +217,8 @@ pub struct SlideTile {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum SlideTileKind {
     Exit,
     Wall,
@@ -203,13 +227,15 @@ pub enum SlideTileKind {
     Horizontal,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SlideGoal {
     pub id: u32,
     pub cell: (u32, u32),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TilePuzzle {
     pub retry_enabled: bool,
     pub pieces: Vec<TilePiece>,
@@ -222,7 +248,8 @@ pub struct TilePuzzle {
     pub rotation_regions: Vec<TileRotationRegion>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TilePiece {
     pub variant: u32,
     pub sprite: String,
@@ -232,18 +259,21 @@ pub struct TilePiece {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TileDestination {
     PieceStart(usize),
     TargetSlot(usize),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TileRotationRegion {
     pub size: (u32, u32),
     pub origin: (u32, u32),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TracePuzzle {
     pub fill_seed: (u32, u32),
     pub inside_points: Vec<(u32, u32)>,
@@ -251,47 +281,54 @@ pub struct TracePuzzle {
     pub ink_color: Option<(u32, u32, u32)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TraceButtonPuzzle {
     pub ink_color: Option<(u32, u32, u32)>,
     pub candidates: Vec<TraceButtonCandidate>,
     pub bounds_corners: Option<[(u32, u32); 2]>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TraceButtonCandidate {
     pub is_correct: bool,
     pub center: (u32, u32),
     pub size_parameter: f32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CoinPuzzle {
     pub moves: u32,
     pub answer_positions: Vec<(u32, u32)>,
     pub initial_positions: Vec<(u32, u32)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConnectPuzzle {
     pub pairs: Vec<ConnectPair>,
     pub grid_origin: (u32, u32),
     pub blocked_rectangles: Vec<[u32; 4]>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConnectPair {
     pub id: u32,
     pub endpoint_cells: [(u32, u32); 2],
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CupPuzzle {
     pub pitchers: Vec<Pitcher>,
     pub liquid_color: Option<(u32, u32, u32)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CutPuzzle {
     pub rule_mode: u32,
     pub masks: Vec<CutMask>,
@@ -309,14 +346,16 @@ pub struct CutPuzzle {
     pub second_line_color: Option<(u32, u32, u32)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CutMask {
     pub code: u32,
     pub to: (u32, u32),
     pub from: (u32, u32),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DragPuzzle {
     pub pieces: Vec<DragPiece>,
     pub answer_points: Vec<(u32, u32)>,
@@ -324,14 +363,16 @@ pub struct DragPuzzle {
     pub ink_color: Option<(u32, u32, u32)>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DragPiece {
     pub sprite: String,
     pub start: (u32, u32),
     pub animation: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DrawInput2Puzzle {
     pub fields: Vec<DrawField>,
     pub character_mode: DrawCharacterMode,
@@ -340,6 +381,7 @@ pub struct DrawInput2Puzzle {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DrawCharacterMode {
     Digits,
     Katakana,
@@ -348,44 +390,51 @@ pub enum DrawCharacterMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DrawFieldPosition {
     Preset(i32),
     Coordinates { x: i32, y: i32 },
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DrawField {
     pub answer: String,
     pub max_characters: u32,
     pub position: DrawFieldPosition,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MatchPuzzle {
     pub move_limit: u32,
     pub target_matches: Vec<MatchTarget>,
     pub initial_matches: Vec<MatchPlacement>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MatchPlacement {
     pub angle_degrees: f32,
     pub position: (u32, u32),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MatchTarget {
     pub placement: MatchPlacement,
     pub tolerance: Option<MatchTolerance>,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MatchTolerance {
     pub distance: f32,
     pub angle_degrees: f32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Pitcher {
     pub variant: u32,
     pub sprite: String,
@@ -395,6 +444,11 @@ pub struct Pitcher {
 }
 
 impl Puzzle {
+    /// Reads a GDS file from the specified path and parses it into a Puzzle instance.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `io::Error` if the file cannot be read or parsed.
     pub fn open(path: &std::path::Path) -> io::Result<Self> {
         let mut reader = GdsReader::open(path)?;
 
